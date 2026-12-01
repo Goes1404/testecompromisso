@@ -125,12 +125,12 @@ export function LancarNotas({ chave, prontos, foraDoLancamento, lancados, nomeDe
     : [];
 
   return (
-    <section className={`rounded-[2rem] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-sm ${chave ? "" : "opacity-50"}`}>
+    <section className={`min-w-0 rounded-2xl sm:rounded-[2rem] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4 shadow-sm ${chave ? "" : "opacity-50"}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-black">3. Lançar notas</h2>
         {!escolhas && (
           <Button onClick={conferir} disabled={!chave || !prontos.length || !!ocupado || faltaMigration}
-            className="h-11 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-black text-sm">
+            className="w-full sm:w-auto h-11 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-black text-xs sm:text-sm">
             {ocupado === "previa" ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <UserCheck className="h-4 w-4 mr-2" />}
             Conferir e lançar {prontos.length || ""} nota(s)
           </Button>
@@ -151,7 +151,7 @@ export function LancarNotas({ chave, prontos, foraDoLancamento, lancados, nomeDe
 
       {escolhas && resumo && (
         <div className="rounded-2xl border-2 border-orange-200 dark:border-orange-500/30 p-4 space-y-4">
-          <dl className="grid grid-cols-3 gap-2 text-center">
+          <dl className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-center">
             <Numero valor={resumo.comConta} rotulo="na plataforma e no link" cor="text-emerald-700" />
             <Numero valor={resumo.semConta} rotulo="só no link (sem conta)" cor="text-slate-700 dark:text-slate-200" />
             <Numero valor={resumo.duvida} rotulo="para você escolher" cor={resumo.duvida ? "text-amber-700" : "text-slate-400"} />
@@ -216,7 +216,7 @@ export function LancarNotas({ chave, prontos, foraDoLancamento, lancados, nomeDe
             <span className="flex-1 min-w-0 inline-flex items-center gap-2 h-11 px-3 rounded-xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-500/30 text-sm font-bold text-slate-800 dark:text-slate-100">
               <Link2 className="h-4 w-4 shrink-0 text-emerald-700" /> <span className="truncate">{link}</span>
             </span>
-            <Button variant="outline" onClick={copiar} className="h-11 rounded-xl font-black text-sm"><Copy className="h-4 w-4 mr-2" /> Copiar link para os alunos</Button>
+            <Button variant="outline" onClick={copiar} className="w-full sm:w-auto h-11 rounded-xl font-black text-xs sm:text-sm"><Copy className="h-4 w-4 mr-2" /> Copiar link para os alunos</Button>
           </div>
           <button type="button" onClick={() => setVerLancadas((v) => !v)} className="text-xs font-bold text-emerald-900 dark:text-emerald-100 inline-flex items-center gap-1">
             {verLancadas ? "Esconder a lista" : "Ver as notas lançadas (e apagar uma lançada por engano)"}
@@ -225,7 +225,7 @@ export function LancarNotas({ chave, prontos, foraDoLancamento, lancados, nomeDe
           {verLancadas && (
             <ul className="divide-y divide-emerald-200/70 dark:divide-emerald-500/20">
               {[...lancados].sort((a, b) => nomeDe(a.matricula_id).localeCompare(nomeDe(b.matricula_id), "pt-BR")).map((l) => (
-                <li key={l.matricula_id} className="py-2 flex items-center gap-3">
+                <li key={l.matricula_id} className="py-2 flex items-center gap-2 sm:gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-bold text-slate-900 dark:text-white">{nomeDe(l.matricula_id)}</p>
                     <p className="text-xs text-slate-500">{l.acertos}/{l.total} · {l.perfil_id ? "na plataforma e no link" : "só no link"}</p>

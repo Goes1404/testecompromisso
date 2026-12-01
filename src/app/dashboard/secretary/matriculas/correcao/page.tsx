@@ -310,26 +310,26 @@ export default function CorrecaoPorFotoPage() {
   if (!podeGerir) return <p className="p-8 text-center font-bold text-slate-500">Esta tela é da coordenação e da secretaria.</p>;
 
   return (
-    <div className="max-w-5xl mx-auto space-y-5 pb-24">
+    <div className="w-full min-w-0 max-w-5xl mx-auto space-y-4 sm:space-y-5 pb-24 px-3 sm:px-0">
       <header>
         <Link href="/dashboard/secretary/matriculas" className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-orange-600">
           <ArrowLeft className="h-3.5 w-3.5" /> Simulado Etec
         </Link>
-        <h1 className="text-3xl font-black italic tracking-tighter text-slate-900 dark:text-white mt-1">Correção por foto</h1>
+        <h1 className="text-2xl sm:text-3xl font-black italic tracking-tighter text-slate-900 dark:text-white mt-1 break-words">Correção por foto</h1>
         <p className="text-sm text-slate-500">Envie a foto do gabarito certo e depois as fotos dos cartões. As fotos não ficam guardadas.</p>
       </header>
 
       {/* 1. Gabarito */}
-      <section className="rounded-[2rem] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-sm">
+      <section className="min-w-0 rounded-2xl sm:rounded-[2rem] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-black">1. Gabarito certo {chave && <span className="text-sm font-bold text-slate-500">({chave.length} questões)</span>}</h2>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex w-full flex-col sm:w-auto sm:flex-row flex-wrap gap-2">
             {!chave && (
-              <Button variant="outline" onClick={() => setChave(Array<Marca>(50).fill(null))} className="h-11 rounded-xl font-black text-sm">
+              <Button variant="outline" onClick={() => setChave(Array<Marca>(50).fill(null))} className="w-full sm:w-auto h-11 rounded-xl font-black text-xs sm:text-sm">
                 <PenLine className="h-4 w-4 mr-2" /> Preencher à mão (50 questões)
               </Button>
             )}
-            <label className="inline-flex items-center gap-2 h-11 px-4 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-black cursor-pointer">
+            <label className="inline-flex w-full sm:w-auto max-w-full items-center justify-center gap-2 min-h-11 px-3 sm:px-4 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs sm:text-sm font-black text-center cursor-pointer">
               {lendoChave ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
               {chave ? "Trocar foto do gabarito" : "Enviar foto do gabarito"}
               <input type="file" accept="image/*" className="hidden" disabled={lendoChave}
@@ -346,33 +346,33 @@ export default function CorrecaoPorFotoPage() {
       </section>
 
       {/* 2. Cartões */}
-      <section className={`rounded-[2rem] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-sm ${chave ? "" : "opacity-50"}`}>
+      <section className={`min-w-0 rounded-2xl sm:rounded-[2rem] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4 shadow-sm ${chave ? "" : "opacity-50"}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-black">2. Cartões dos alunos</h2>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={baixarExcel} disabled={!linhas.some((l) => l.correcao)} className="h-11 rounded-xl font-black text-sm">
+          <div className="flex w-full flex-col sm:w-auto sm:flex-row flex-wrap gap-2">
+            <Button variant="outline" onClick={baixarExcel} disabled={!linhas.some((l) => l.correcao)} className="w-full sm:w-auto h-11 rounded-xl font-black text-xs sm:text-sm">
               <Download className="h-4 w-4 mr-2" /> Baixar Excel
             </Button>
             <Button variant="outline" onClick={() => { if (confirm("Apagar todas as leituras desta tela?")) { setCartoes([]); fila.current = []; } }}
-              disabled={!cartoes.length} className="h-11 rounded-xl font-black text-sm text-red-600">
+              disabled={!cartoes.length} className="w-full sm:w-auto h-11 rounded-xl font-black text-xs sm:text-sm text-red-600">
               <Trash2 className="h-4 w-4 mr-2" /> Limpar
             </Button>
           </div>
         </div>
 
         {/* Abas: Por foto | Pesquisar aluno */}
-        <div className="flex flex-wrap gap-1.5 rounded-2xl bg-slate-100 dark:bg-slate-800 p-1">
+        <div className="flex flex-col sm:flex-row gap-1.5 rounded-2xl bg-slate-100 dark:bg-slate-800 p-1">
           <button
             type="button"
             onClick={() => setAbaCartoes("foto")}
-            className={`flex-1 min-w-[140px] h-10 px-4 rounded-xl text-xs font-black inline-flex items-center justify-center gap-2 transition-all ${abaCartoes === "foto" ? "bg-white dark:bg-slate-900 text-orange-600 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
+            className={`w-full min-w-0 sm:flex-1 h-10 px-3 sm:px-4 rounded-xl text-xs font-black inline-flex items-center justify-center gap-2 transition-all ${abaCartoes === "foto" ? "bg-white dark:bg-slate-900 text-orange-600 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
           >
             <Camera className="h-4 w-4" /> Corrigir por foto
           </button>
           <button
             type="button"
             onClick={() => setAbaCartoes("pesquisar")}
-            className={`flex-1 min-w-[180px] h-10 px-4 rounded-xl text-xs font-black inline-flex items-center justify-center gap-2 transition-all ${abaCartoes === "pesquisar" ? "bg-white dark:bg-slate-900 text-orange-600 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
+            className={`w-full min-w-0 sm:flex-1 h-10 px-3 sm:px-4 rounded-xl text-xs font-black inline-flex items-center justify-center gap-2 transition-all ${abaCartoes === "pesquisar" ? "bg-white dark:bg-slate-900 text-orange-600 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
           >
             <Search className="h-4 w-4" /> Pesquisar aluno e lançar gabarito
           </button>
@@ -385,7 +385,7 @@ export default function CorrecaoPorFotoPage() {
             {!alunoManual ? (
               <div className="space-y-3">
                 <div className="flex flex-wrap gap-2">
-                  <div className="relative flex-1 min-w-52">
+                  <div className="relative w-full min-w-0 flex-1 sm:min-w-52">
                     <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                     <Input
                       value={buscaAluno}
@@ -398,7 +398,7 @@ export default function CorrecaoPorFotoPage() {
                     value={salaFiltro}
                     onChange={(e) => setSalaFiltro(e.target.value)}
                     aria-label="Filtrar por sala"
-                    className="h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-sm font-bold"
+                    className="w-full sm:w-auto h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-sm font-bold"
                   >
                     <option value="todas">Todas as salas</option>
                     {salasDisponiveis.map((s) => (
@@ -420,7 +420,7 @@ export default function CorrecaoPorFotoPage() {
                           key={aluno.id}
                           type="button"
                           onClick={() => selecionarAlunoManual(aluno)}
-                          className="w-full px-4 py-3 text-left flex flex-wrap items-center justify-between gap-2 hover:bg-orange-50 dark:hover:bg-orange-500/10 transition-colors"
+                          className="w-full min-w-0 px-3 sm:px-4 py-3 text-left flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 hover:bg-orange-50 dark:hover:bg-orange-500/10 transition-colors"
                         >
                           <div>
                             <p className="text-sm font-black text-slate-900 dark:text-white">{aluno.nome}</p>
@@ -428,7 +428,7 @@ export default function CorrecaoPorFotoPage() {
                               nº {aluno.protocolo.split("-").pop()}{aluno.sala ? ` · Sala ${aluno.sala}` : ""}
                             </p>
                           </div>
-                          <div className="flex items-center gap-2 text-xs font-bold">
+                          <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
                             {notaFila && (
                               <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800">
                                 Na fila: {notaFila.acertos}/{notaFila.total}
@@ -452,7 +452,7 @@ export default function CorrecaoPorFotoPage() {
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-3 sm:p-4">
                   <div>
                     <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">Aluno selecionado</p>
                     <p className="text-base font-black text-slate-900 dark:text-white">{alunoManual.nome}</p>
@@ -476,11 +476,11 @@ export default function CorrecaoPorFotoPage() {
                   onChange={(i, m) => setRespostasManuais((prev) => prev.map((x, j) => (j === i ? m : x)))}
                 />
 
-                <div className="flex flex-wrap justify-between gap-2 pt-1">
+                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:justify-between gap-2 pt-1">
                   <Button variant="outline" type="button" onClick={() => setRespostasManuais(Array<Marca>(chave.length).fill(null))} className="h-10 rounded-xl text-xs font-black">
                     Limpar respostas
                   </Button>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex w-full flex-col sm:w-auto sm:flex-row flex-wrap gap-2">
                     <Button variant="outline" type="button" onClick={() => { setAlunoManual(null); setRespostasManuais([]); }} className="h-10 rounded-xl text-xs font-black">
                       Trocar aluno
                     </Button>
@@ -497,7 +497,7 @@ export default function CorrecaoPorFotoPage() {
         {abaCartoes === "foto" && (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-slate-500">Envie até várias fotos de cartões de uma vez para a IA ler automaticamente.</p>
-            <label className={`inline-flex items-center gap-2 h-11 px-4 rounded-xl text-white text-sm font-black ${chave && inscritos ? "bg-orange-500 hover:bg-orange-600 cursor-pointer" : "bg-slate-300 cursor-not-allowed"}`}>
+            <label className={`inline-flex w-full sm:w-auto max-w-full items-center justify-center gap-2 min-h-11 px-3 sm:px-4 rounded-xl text-xs sm:text-sm font-black text-center ${chave && inscritos ? "bg-orange-500 hover:bg-orange-600 cursor-pointer text-white" : "bg-slate-300 cursor-not-allowed"}`}>
               <Camera className="h-4 w-4" /> Enviar fotos dos cartões
               <input type="file" accept="image/*" multiple className="hidden" disabled={!chave || !inscritos}
                 onChange={(e) => { enviarCartoes(e.target.files); e.target.value = ""; }} />
@@ -513,25 +513,24 @@ export default function CorrecaoPorFotoPage() {
           </p>
         )}
 
-        <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+        <ul className="min-w-0 divide-y divide-slate-100 dark:divide-slate-800">
           {linhas.map(({ c, inscrito, correcao }) => {
             const repetido = inscrito && (repetidos.get(inscrito.id) ?? 0) > 1;
             const termoCard = normalizarBusca(filtroCard[c.id]).trim();
-            const baseOpcoes = [...c.alternativas.map((id) => porId.get(id)).filter(Boolean) as Inscrito[],
-              ...inscritosOrdenados.filter((i) => !c.alternativas.includes(i.id))];
+            const baseOpcoes = inscritosOrdenados;
             const opcoes = termoCard
               ? baseOpcoes.filter((i) => normalizarBusca(`${i.nome} ${i.protocolo} ${i.sala ?? ""}`).includes(termoCard))
               : baseOpcoes;
             return (
               <li key={c.id} className="py-3 space-y-2">
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex min-w-0 flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:gap-3">
                   <span className="w-6 shrink-0">
                     {c.estado === "lendo" ? <Loader2 className="h-5 w-5 animate-spin text-orange-500" />
                       : c.estado === "erro" ? <XCircle className="h-5 w-5 text-red-500" />
                       : !inscrito || c.confianca === "parecido" || repetido ? <AlertTriangle className="h-5 w-5 text-amber-500" />
                       : <CheckCircle2 className="h-5 w-5 text-emerald-500" />}
                   </span>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 w-full flex-1 sm:w-auto">
                     <p className="text-xs text-slate-500 truncate">{c.arquivo}{c.nomeLido ? ` · lido: “${c.nomeLido}”` : ""}{c.inscricaoLida ? ` · nº ${c.inscricaoLida}` : ""}</p>
                     {c.estado === "lido" ? (
                       <div className="mt-1 space-y-1 max-w-md">
