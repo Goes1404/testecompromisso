@@ -26,7 +26,7 @@ export default function SimuladoCorrecaoPage() {
   const [exam, setExam] = useState<Exam | null>(null);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
   const [loading, setLoading] = useState(false);
-  const [tab, setTab] = useState<'gabarito' | 'lancar' | 'geral'>('gabarito');
+  const [tab, setTab] = useState<'gabarito' | 'pesquisar' | 'lancar' | 'geral'>('gabarito');
   const [subTab, setSubTab] = useState<'score' | 'card' | 'excel'>('score');
 
   // Gabarito state
@@ -34,16 +34,15 @@ export default function SimuladoCorrecaoPage() {
   const [savingGabarito, setSavingGabarito] = useState(false);
 
   // Score-only state
-  const [scoreSearch, setScoreSearch] = useState('');
   const [scoreStudentId, setScoreStudentId] = useState('');
   const [scoreStudentName, setScoreStudentName] = useState('');
   const [scoreValue, setScoreValue] = useState('');
   const [savingScore, setSavingScore] = useState(false);
 
   // Card state
-  const [cardSearch, setCardSearch] = useState('');
   const [cardStudentId, setCardStudentId] = useState('');
   const [cardStudentName, setCardStudentName] = useState('');
+  const [cardStudentMeta, setCardStudentMeta] = useState('');
   const [cardAnswers, setCardAnswers] = useState<string[]>(Array(TOTAL_Q).fill(''));
   const [savingCard, setSavingCard] = useState(false);
   const [expandedAttempt, setExpandedAttempt] = useState<string | null>(null);
@@ -58,9 +57,6 @@ export default function SimuladoCorrecaoPage() {
   const [excelLoading, setExcelLoading] = useState(false);
   const [applying, setApplying] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-
-  // Students derived from attempts (for search)
-  const [allStudents, setAllStudents] = useState<{ id: string; name: string }[]>([]);
 
   // Load exams list
   useEffect(() => {
@@ -77,9 +73,6 @@ export default function SimuladoCorrecaoPage() {
       setExam(d.exam);
       setAttempts(d.attempts || []);
       setGabarito(d.exam?.answer_key || Array(TOTAL_Q).fill(''));
-      // Build student list from attempts
-      const students = (d.attempts || []).map((a: Attempt) => ({ id: a.user_id, name: a.profile?.name || 'Aluno' }));
-      setAllStudents(students);
     } catch (e) {
       console.error('Erro ao carregar simulado:', e);
     } finally {
@@ -110,8 +103,6 @@ export default function SimuladoCorrecaoPage() {
   };
 
   // ── Score only ────────────────────────────────────────────────
-  const filteredByScore = allStudents.filter(s => s.name.toLowerCase().includes(scoreSearch.toLowerCase()));
-
   const handleSaveScore = async () => {
     if (!scoreStudentId || !scoreValue) return;
     setSavingScore(true);
@@ -122,15 +113,35 @@ export default function SimuladoCorrecaoPage() {
     const d = await r.json();
     if (d.success) {
       toast({ title: `Nota salva — ${scoreStudentName}: ${scoreValue} acertos` });
-      setScoreStudentId(''); setScoreStudentName(''); setScoreValue(''); setScoreSearch('');
+      setScoreStudentId(''); setScoreStudentName(''); setScoreValue('');
       loadExam(selectedExamId);
     } else toast({ title: 'Erro', description: d.error, variant: 'destructive' });
     setSavingScore(false);
   };
 
   // ── Card ──────────────────────────────────────────────────────
-  const filteredByCard = allStudents.filter(s => s.name.toLowerCase().includes(cardSearch.toLowerCase()));
   const cardScore = cardAnswers.filter((a, i) => a && (exam?.answer_key?.[i] || '') && a.toUpperCase() === (exam?.answer_key?.[i] || '').toUpperCase()).length;
+
+  const selectStudentForCard = (s: StudentMatch) => {
+    setCardStudentId(s.id);
+    setCardStudentName(s.name);
+    setCardStudentMeta([s.sala ? `Sala ${s.sala}` : '', s.institution || ''].filter(Boolean).join(' · '));
+    const existing = attempts.find(a => a.user_id === s.id);
+    if (existing?.answers?.length) {
+      const filled = Array(TOTAL_Q).fill('');
+      existing.answers.forEach((a: { q: number; selected: string }) => { if (a.q >= 1 && a.q <= TOTAL_Q) filled[a.q - 1] = a.selected; });
+      setCardAnswers(filled);
+    } else {
+      setCardAnswers(Array(TOTAL_Q).fill(''));
+    }
+  };
+
+  const resetCardSelection = () => {
+    setCardStudentId('');
+    setCardStudentName('');
+    setCardStudentMeta('');
+    setCardAnswers(Array(TOTAL_Q).fill(''));
+  };
 
   const handleSaveCard = async () => {
     if (!cardStudentId) return;
@@ -143,7 +154,7 @@ export default function SimuladoCorrecaoPage() {
     const d = await r.json();
     if (d.success) {
       toast({ title: `Cartão salvo — ${cardStudentName}: ${d.score} acertos` });
-      setCardStudentId(''); setCardStudentName(''); setCardAnswers(Array(TOTAL_Q).fill('')); setCardSearch('');
+      resetCardSelection();
       loadExam(selectedExamId);
     } else toast({ title: 'Erro', description: d.error, variant: 'destructive' });
     setSavingCard(false);
@@ -255,6 +266,7 @@ export default function SimuladoCorrecaoPage() {
           <div className="flex flex-wrap bg-white/80 backdrop-blur-sm p-1.5 rounded-2xl border shadow-sm gap-1">
             {([
               { key: 'gabarito', label: 'Gabarito', icon: Grid3X3 },
+              { key: 'pesquisar', label: 'Pesquisar Aluno', icon: UserRoundSearch },
               { key: 'lancar', label: 'Lançar Respostas', icon: ClipboardList },
               { key: 'geral', label: 'Visão Geral', icon: BarChart3 },
             ] as const).map(t => (
@@ -310,6 +322,47 @@ export default function SimuladoCorrecaoPage() {
             </Card>
           )}
 
+          {/* ─── PESQUISAR ALUNO (LANÇAR GABARITO) ──────────────────── */}
+          {tab === 'pesquisar' && (
+            <Card className="border-none shadow-xl rounded-[2rem]">
+              <CardHeader className="px-6 pt-6 pb-2">
+                <p className="font-black text-primary italic">Pesquisar aluno para lançar o gabarito</p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Busque pelo nome (ou sala) entre todos os alunos cadastrados e preencha o cartão-resposta.
+                </p>
+              </CardHeader>
+              <CardContent className="p-6 space-y-5">
+                {!exam.answer_key && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-amber-50 rounded-2xl border border-amber-200">
+                    <div className="flex items-center gap-3">
+                      <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0" />
+                      <p className="text-sm font-bold text-amber-700">Defina o gabarito oficial antes de lançar os cartões.</p>
+                    </div>
+                    <Button size="sm" variant="outline" onClick={() => setTab('gabarito')} className="rounded-xl text-xs font-black">
+                      Ir para Gabarito
+                    </Button>
+                  </div>
+                )}
+
+                {!cardStudentId ? (
+                  <StudentSearchField attempts={attempts} onSelect={selectStudentForCard} />
+                ) : (
+                  <CardAnswerEditor
+                    studentName={cardStudentName}
+                    studentMeta={cardStudentMeta}
+                    answers={cardAnswers}
+                    answerKey={exam.answer_key}
+                    score={cardScore}
+                    saving={savingCard}
+                    onChange={setCardAnswers}
+                    onCancel={resetCardSelection}
+                    onSave={handleSaveCard}
+                  />
+                )}
+              </CardContent>
+            </Card>
+          )}
+
           {/* ─── LANÇAR RESPOSTAS ─────────────────────────────────── */}
           {tab === 'lancar' && (
             <Card className="border-none shadow-xl rounded-[2rem]">
@@ -331,23 +384,17 @@ export default function SimuladoCorrecaoPage() {
                 {/* Score only */}
                 {subTab === 'score' && (
                   <div className="space-y-4">
-                    <div className="relative">
-                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                      <Input placeholder="Buscar aluno..." value={scoreSearch} onChange={e => setScoreSearch(e.target.value)}
-                        className="pl-9 h-11 rounded-xl border-none bg-slate-50 font-medium" />
-                    </div>
-                    {scoreSearch && !scoreStudentId && (
-                      <div className="bg-white border border-slate-100 rounded-2xl shadow-lg overflow-hidden max-h-48 overflow-y-auto">
-                        {filteredByScore.slice(0, 10).map(s => (
-                          <button key={s.id} onClick={() => { setScoreStudentId(s.id); setScoreStudentName(s.name); setScoreSearch(s.name); }}
-                            className="w-full text-left px-4 py-3 hover:bg-slate-50 transition-colors text-sm font-bold text-primary border-b border-slate-50 last:border-none">
-                            {s.name}
-                          </button>
-                        ))}
-                        {filteredByScore.length === 0 && <p className="px-4 py-3 text-xs text-slate-400 italic">Nenhum aluno encontrado</p>}
-                      </div>
-                    )}
-                    {scoreStudentId && (
+                    {!scoreStudentId ? (
+                      <StudentSearchField
+                        attempts={attempts}
+                        onSelect={(s) => {
+                          setScoreStudentId(s.id);
+                          setScoreStudentName(s.name);
+                          const existing = attempts.find(a => a.user_id === s.id);
+                          setScoreValue(existing ? String(existing.score) : '');
+                        }}
+                      />
+                    ) : (
                       <div className="flex gap-3 items-end p-4 bg-slate-50 rounded-2xl">
                         <div className="flex-1">
                           <p className="text-xs font-black text-slate-500 uppercase tracking-widest mb-1">Aluno</p>
@@ -364,7 +411,7 @@ export default function SimuladoCorrecaoPage() {
                           className="bg-primary text-white rounded-xl h-11 font-black px-5">
                           {savingScore ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                         </Button>
-                        <Button variant="ghost" onClick={() => { setScoreStudentId(''); setScoreStudentName(''); setScoreSearch(''); setScoreValue(''); }}
+                        <Button variant="ghost" onClick={() => { setScoreStudentId(''); setScoreStudentName(''); setScoreValue(''); }}
                           className="rounded-xl h-11 text-xs font-black text-slate-400">×</Button>
                       </div>
                     )}
@@ -377,87 +424,23 @@ export default function SimuladoCorrecaoPage() {
                     {!exam.answer_key && (
                       <div className="flex items-center gap-3 p-4 bg-amber-50 rounded-2xl border border-amber-200">
                         <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0" />
-                        <p className="text-sm font-bold text-amber-700">Defina o gabarito na aba "Gabarito" antes de lançar cartões.</p>
+                        <p className="text-sm font-bold text-amber-700">Defina o gabarito na aba &quot;Gabarito&quot; antes de lançar cartões.</p>
                       </div>
                     )}
-                    <div className="relative">
-                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                      <Input placeholder="Buscar aluno..." value={cardSearch} onChange={e => setCardSearch(e.target.value)}
-                        className="pl-9 h-11 rounded-xl border-none bg-slate-50 font-medium" />
-                    </div>
-                    {cardSearch && !cardStudentId && (
-                      <div className="bg-white border border-slate-100 rounded-2xl shadow-lg overflow-hidden max-h-48 overflow-y-auto">
-                        {filteredByCard.slice(0, 10).map(s => (
-                          <button key={s.id} onClick={() => {
-                            setCardStudentId(s.id); setCardStudentName(s.name); setCardSearch(s.name);
-                            // Pre-fill existing answers if available
-                            const existing = attempts.find(a => a.user_id === s.id);
-                            if (existing?.answers?.length) {
-                              const filled = Array(TOTAL_Q).fill('');
-                              existing.answers.forEach((a: { q: number; selected: string }) => { if (a.q >= 1 && a.q <= TOTAL_Q) filled[a.q - 1] = a.selected; });
-                              setCardAnswers(filled);
-                            } else { setCardAnswers(Array(TOTAL_Q).fill('')); }
-                          }}
-                            className="w-full text-left px-4 py-3 hover:bg-slate-50 transition-colors text-sm font-bold text-primary border-b border-slate-50 last:border-none">
-                            {s.name}
-                          </button>
-                        ))}
-                        {filteredByCard.length === 0 && <p className="px-4 py-3 text-xs text-slate-400 italic">Nenhum aluno encontrado</p>}
-                      </div>
-                    )}
-                    {cardStudentId && (
-                      <div className="space-y-4">
-                        <div className="flex items-center justify-between p-4 bg-slate-50 rounded-2xl">
-                          <div>
-                            <p className="text-xs font-black text-slate-500 uppercase tracking-widest">Aluno</p>
-                            <p className="font-black text-primary">{cardStudentName}</p>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-xs font-black text-slate-500 uppercase tracking-widest">Acertos calculados</p>
-                            <p className="font-black text-2xl text-primary">{cardScore}<span className="text-sm text-slate-400">/{TOTAL_Q}</span></p>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-5 sm:grid-cols-6 lg:grid-cols-10 gap-2">
-                          {Array.from({ length: TOTAL_Q }, (_, i) => {
-                            const gabAnswer = exam?.answer_key?.[i] || '';
-                            const studentAnswer = cardAnswers[i];
-                            let rowBg = '';
-                            if (studentAnswer && gabAnswer) rowBg = studentAnswer === gabAnswer ? 'bg-green-50' : 'bg-red-50';
-                            return (
-                              <div key={i} className={`flex flex-col items-center gap-1.5 p-1 rounded-xl transition-colors ${rowBg}`}>
-                                <div className="flex items-center justify-between w-full px-0.5">
-                                  <span className="text-[9px] font-black text-slate-400">{i + 1}</span>
-                                  {gabAnswer && <span className="text-[8px] font-black text-slate-300">={gabAnswer}</span>}
-                                </div>
-                                <div className="flex gap-0.5 flex-wrap justify-center">
-                                  {OPTS.map(opt => (
-                                    <button key={opt}
-                                      onClick={() => setCardAnswers(prev => { const n = [...prev]; n[i] = prev[i] === opt ? '' : opt; return n; })}
-                                      className={`h-7 w-7 rounded-lg text-[10px] font-black transition-all ${cardAnswers[i] === opt
-                                        ? gabAnswer && opt === gabAnswer ? 'bg-green-500 text-white shadow-md scale-110'
-                                          : gabAnswer ? 'bg-red-400 text-white shadow-md scale-110'
-                                            : 'bg-primary text-white shadow-md scale-110'
-                                        : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`}>
-                                      {opt}
-                                    </button>
-                                  ))}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-
-                        <div className="flex justify-end gap-3">
-                          <Button variant="outline" onClick={() => { setCardStudentId(''); setCardStudentName(''); setCardSearch(''); setCardAnswers(Array(TOTAL_Q).fill('')); }}
-                            className="rounded-xl h-10 font-black text-xs">Cancelar</Button>
-                          <Button onClick={handleSaveCard} disabled={savingCard || !exam.answer_key}
-                            className="bg-primary text-white rounded-xl h-10 font-black text-xs px-6">
-                            {savingCard ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
-                            Salvar Cartão
-                          </Button>
-                        </div>
-                      </div>
+                    {!cardStudentId ? (
+                      <StudentSearchField attempts={attempts} onSelect={selectStudentForCard} />
+                    ) : (
+                      <CardAnswerEditor
+                        studentName={cardStudentName}
+                        studentMeta={cardStudentMeta}
+                        answers={cardAnswers}
+                        answerKey={exam.answer_key}
+                        score={cardScore}
+                        saving={savingCard}
+                        onChange={setCardAnswers}
+                        onCancel={resetCardSelection}
+                        onSave={handleSaveCard}
+                      />
                     )}
                   </div>
                 )}
@@ -629,6 +612,196 @@ export default function SimuladoCorrecaoPage() {
           )}
         </>
       )}
+    </div>
+  );
+}
+
+function StudentSearchField({
+  attempts,
+  onSelect,
+}: {
+  attempts: Attempt[];
+  onSelect: (student: StudentMatch) => void;
+}) {
+  const [name, setName] = useState('');
+  const [sala, setSala] = useState('');
+  const [results, setResults] = useState<StudentMatch[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searched, setSearched] = useState(false);
+
+  const runSearch = useCallback(async (qName: string, qSala: string) => {
+    if (qName.trim().length < 2 && !qSala.trim()) {
+      setResults([]);
+      setSearched(false);
+      return;
+    }
+    setSearching(true);
+    try {
+      const r = await fetch('/api/teacher/simulado-correcao', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'search_students', name: qName, sala: qSala }),
+      });
+      const d = await r.json();
+      setResults(d.students || []);
+      setSearched(true);
+    } finally {
+      setSearching(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (name.trim().length >= 2 || sala.trim()) runSearch(name, sala);
+      else { setResults([]); setSearched(false); }
+    }, 250);
+    return () => clearTimeout(t);
+  }, [name, sala, runSearch]);
+
+  const attemptByUser = new Map(attempts.map(a => [a.user_id, a]));
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        <div className="relative flex-1 min-w-48">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <Input
+            placeholder="Digite o nome do aluno (mín. 2 letras)..."
+            value={name}
+            onChange={e => setName(e.target.value)}
+            className="pl-9 h-11 rounded-xl border-none bg-slate-50 font-medium"
+          />
+        </div>
+        <Input
+          placeholder="Sala (opcional)"
+          value={sala}
+          onChange={e => setSala(e.target.value)}
+          className="w-36 h-11 rounded-xl border-none bg-slate-50 font-medium"
+        />
+        <Button
+          type="button"
+          onClick={() => runSearch(name, sala)}
+          disabled={searching || (!name.trim() && !sala.trim())}
+          className="h-11 rounded-xl px-4 font-black text-xs"
+        >
+          {searching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4 mr-1.5" />}
+          Pesquisar
+        </Button>
+      </div>
+
+      {searched && (
+        <div className="bg-white border border-slate-100 rounded-2xl shadow-lg overflow-hidden max-h-64 overflow-y-auto">
+          {results.map(s => {
+            const existing = attemptByUser.get(s.id);
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => onSelect(s)}
+                className="w-full text-left px-4 py-3 hover:bg-slate-50 transition-colors border-b border-slate-50 last:border-none flex items-center justify-between gap-2"
+              >
+                <div>
+                  <p className="text-sm font-bold text-primary">{s.name}</p>
+                  <p className="text-xs text-slate-400">
+                    {s.sala ? `Sala ${s.sala}` : 'Sem sala'}{s.institution ? ` · ${s.institution}` : ''}
+                  </p>
+                </div>
+                {existing ? (
+                  <Badge className="bg-green-100 text-green-700 border-none text-[10px] font-black">
+                    Nota: {existing.score}
+                  </Badge>
+                ) : (
+                  <span className="text-xs font-black text-primary">Selecionar →</span>
+                )}
+              </button>
+            );
+          })}
+          {!searching && results.length === 0 && (
+            <p className="px-4 py-3 text-xs text-slate-400 italic">Nenhum aluno encontrado</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CardAnswerEditor({
+  studentName,
+  studentMeta,
+  answers,
+  answerKey,
+  score,
+  saving,
+  onChange,
+  onCancel,
+  onSave,
+}: {
+  studentName: string;
+  studentMeta: string;
+  answers: string[];
+  answerKey: string[] | null;
+  score: number;
+  saving: boolean;
+  onChange: React.Dispatch<React.SetStateAction<string[]>>;
+  onCancel: () => void;
+  onSave: () => void;
+}) {
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between p-4 bg-slate-50 rounded-2xl">
+        <div>
+          <p className="text-xs font-black text-slate-500 uppercase tracking-widest">Aluno</p>
+          <p className="font-black text-primary">{studentName}</p>
+          {studentMeta && <p className="text-xs text-slate-500">{studentMeta}</p>}
+        </div>
+        <div className="text-right">
+          <p className="text-xs font-black text-slate-500 uppercase tracking-widest">Acertos calculados</p>
+          <p className="font-black text-2xl text-primary">{score}<span className="text-sm text-slate-400">/{TOTAL_Q}</span></p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-5 sm:grid-cols-6 lg:grid-cols-10 gap-2">
+        {Array.from({ length: TOTAL_Q }, (_, i) => {
+          const gabAnswer = answerKey?.[i] || '';
+          const studentAnswer = answers[i];
+          let rowBg = '';
+          if (studentAnswer && gabAnswer) rowBg = studentAnswer === gabAnswer ? 'bg-green-50' : 'bg-red-50';
+          return (
+            <div key={i} className={`flex flex-col items-center gap-1.5 p-1 rounded-xl transition-colors ${rowBg}`}>
+              <div className="flex items-center justify-between w-full px-0.5">
+                <span className="text-[9px] font-black text-slate-400">{i + 1}</span>
+                {gabAnswer && <span className="text-[8px] font-black text-slate-300">={gabAnswer}</span>}
+              </div>
+              <div className="flex gap-0.5 flex-wrap justify-center">
+                {OPTS.map(opt => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => onChange(prev => { const n = [...prev]; n[i] = prev[i] === opt ? '' : opt; return n; })}
+                    className={`h-7 w-7 rounded-lg text-[10px] font-black transition-all ${answers[i] === opt
+                      ? gabAnswer && opt === gabAnswer ? 'bg-green-500 text-white shadow-md scale-110'
+                        : gabAnswer ? 'bg-red-400 text-white shadow-md scale-110'
+                          : 'bg-primary text-white shadow-md scale-110'
+                      : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`}
+                  >
+                    {opt}
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="flex justify-end gap-3">
+        <Button type="button" variant="outline" onClick={onCancel} className="rounded-xl h-10 font-black text-xs">
+          Trocar aluno
+        </Button>
+        <Button type="button" onClick={onSave} disabled={saving || !answerKey} className="bg-primary text-white rounded-xl h-10 font-black text-xs px-6">
+          {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
+          Salvar Gabarito do Aluno
+        </Button>
+      </div>
     </div>
   );
 }

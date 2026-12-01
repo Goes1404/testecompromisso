@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { requireTeacherOrAdmin } from '@/lib/server-auth';
+import { bateComBusca, carregarTudo, normalizarBusca } from '@/lib/carregar-tudo';
 
 const admin = () => createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -34,7 +35,7 @@ const norm = (s: string) =>
   (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
     .replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, ' ').trim();
 
-function bestMatch(target: string, profiles: { id: string; name: string }[]) {
+function bestMatch<T extends { id: string; name: string }>(target: string, profiles: T[]) {
   const tn = norm(target);
   const tokens = tn.split(' ');
   const exact = profiles.find(p => norm(p.name) === tn);
@@ -154,8 +155,10 @@ export async function POST(req: NextRequest) {
     });
 
     const dataRows = rows.slice(1);
-    const { data: profiles } = await db.from('profiles').select('id, name, sala').eq('role', 'student').limit(2000);
-    const list = profiles || [];
+    const { data: profiles } = await carregarTudo<{ id: string; name: string | null; sala: string | null }>((de, ate) =>
+      db.from('profiles').select('id, name, sala').eq('role', 'student').is('arquivado_em', null).order('id').range(de, ate),
+    );
+    const list = profiles.map(p => ({ id: p.id, name: p.name || '', sala: p.sala })).filter(p => p.name);
 
     const results = dataRows.map(row => {
       const name = String(row[finalNameIdx] || '').trim();
@@ -176,13 +179,32 @@ export async function POST(req: NextRequest) {
   }
 
   if (action === 'search_students') {
-    const { name, sala } = body as { name: string; sala?: string };
-    if (!name?.trim()) return NextResponse.json({ students: [] });
-    let query = db.from('profiles').select('id, name, sala, institution').eq('role', 'student').ilike('name', `%${name.trim()}%`).limit(100);
-    if (sala?.trim()) query = query.ilike('sala', `%${sala.trim()}%`);
-    const { data, error } = await query.order('name');
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    return NextResponse.json({ students: data || [] });
+    const { name, sala } = body as { name?: string; sala?: string };
+    const qName = (name ?? '').trim();
+    const qSala = normalizarBusca(sala).trim();
+    if (!qName && !qSala) return NextResponse.json({ students: [] });
+
+    const { data, error } = await carregarTudo<{ id: string; name: string | null; full_name: string | null; sala: string | null; institution: string | null }>(
+      (de, ate) =>
+        db.from('profiles')
+          .select('id, name, full_name, sala, institution')
+          .eq('role', 'student')
+          .is('arquivado_em', null)
+          .order('id')
+          .range(de, ate),
+    );
+    if (error) return NextResponse.json({ error: (error as { message?: string }).message || 'Erro ao buscar alunos' }, { status: 500 });
+
+    const students = data
+      .filter(p => {
+        if (qSala && !normalizarBusca(p.sala).includes(qSala)) return false;
+        return qName ? bateComBusca({ name: p.name, full_name: p.full_name }, qName) : true;
+      })
+      .map(p => ({ id: p.id, name: p.name?.trim() || p.full_name?.trim() || 'Aluno', sala: p.sala, institution: p.institution }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+      .slice(0, 50);
+
+    return NextResponse.json({ students });
   }
 
   // ── Excel apply ────────────────────────────────────────────

@@ -2,15 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Camera, CheckCircle2, Download, Loader2, RotateCcw, Trash2, AlertTriangle, XCircle, ChevronDown } from "lucide-react";
+import { ArrowLeft, Camera, CheckCircle2, Download, Loader2, RotateCcw, Trash2, AlertTriangle, XCircle, ChevronDown, Search, PenLine, Save } from "lucide-react";
 import { supabase } from "@/app/lib/supabase";
 import { useAuth } from "@/lib/AuthProvider";
 import { useToast } from "@/hooks/use-toast";
-import { carregarTudo } from "@/lib/carregar-tudo";
+import { carregarTudo, normalizarBusca } from "@/lib/carregar-tudo";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { ANO_MATRICULA, hojeNaEscola } from "@/lib/matricula";
 import {
-  Marca, LETRAS, Inscrito, Achado, corrigir, acharAluno, linhaDoResultado, Correcao,
+  Marca, LETRAS, Inscrito, Achado, corrigir, acharAluno, linhaDoResultado, Correcao, respostasDe,
 } from "@/lib/correcao-gabarito";
 import { LancarNotas, Lancado, Pronto } from "@/components/matricula/LancarNotas";
 
@@ -80,6 +81,11 @@ export default function CorrecaoPorFotoPage() {
   const ativos = useRef(0);
   const [lancados, setLancados] = useState<Lancado[]>([]);
   const [faltaMigration, setFaltaMigration] = useState(false);
+  const [abaCartoes, setAbaCartoes] = useState<"foto" | "pesquisar">("foto");
+  const [buscaAluno, setBuscaAluno] = useState("");
+  const [alunoManual, setAlunoManual] = useState<Inscrito | null>(null);
+  const [respostasManuais, setRespostasManuais] = useState<Marca[]>([]);
+  const [filtroCard, setFiltroCard] = useState<Record<string, string>>({});
   const chaveRef = useRef<Marca[] | null>(null);
   chaveRef.current = chave;
 
@@ -208,6 +214,74 @@ export default function CorrecaoPorFotoPage() {
       respostas: l.c.respostas, acertos: l.correcao!.acertos, total: l.correcao!.total,
     })), [linhas, repetidos]);
   const lancadoDe = useMemo(() => new Map(lancados.map((l) => [l.matricula_id, l])), [lancados]);
+  const cartaoPorInscrito = useMemo(() => {
+    const m = new Map<string, Cartao>();
+    for (const c of cartoes) if (c.inscritoId) m.set(c.inscritoId, c);
+    return m;
+  }, [cartoes]);
+
+  const inscritosFiltrados = useMemo(() => {
+    if (!inscritos) return [];
+    const termos = normalizarBusca(buscaAluno).trim().split(/\s+/).filter(Boolean);
+    if (!termos.length) return inscritos.slice(0, 25);
+    return inscritos
+      .filter((i) => {
+        const alvo = normalizarBusca(`${i.nome} ${i.protocolo} ${i.numero} ${i.sala ? `sala ${i.sala}` : ""}`);
+        return termos.every((t) => alvo.includes(t));
+      })
+      .slice(0, 30);
+  }, [inscritos, buscaAluno]);
+
+  const selecionarAlunoManual = (aluno: Inscrito) => {
+    const total = chave?.length || 50;
+    const naFila = cartaoPorInscrito.get(aluno.id);
+    const jaLancado = lancadoDe.get(aluno.id);
+    const base = naFila?.respostas?.length
+      ? respostasDe(naFila.respostas, total)
+      : jaLancado?.respostas?.length
+        ? respostasDe(jaLancado.respostas, total)
+        : Array<Marca>(total).fill(null);
+    setAlunoManual(aluno);
+    setRespostasManuais(base);
+  };
+
+  const correcaoManual = useMemo(
+    () => (chave && alunoManual ? corrigir(chave, respostasDe(respostasManuais, chave.length)) : null),
+    [chave, alunoManual, respostasManuais],
+  );
+
+  const salvarCartaoManual = () => {
+    if (!chave || !alunoManual) return;
+    const respostas = respostasDe(respostasManuais, chave.length);
+    const nota = corrigir(chave, respostas);
+    setCartoes((cs) => {
+      const existente = cs.find((c) => c.inscritoId === alunoManual.id);
+      if (existente) {
+        return cs.map((c) => (c.id === existente.id ? {
+          ...c, estado: "lido", erro: undefined, respostas, confianca: "nome",
+          arquivo: c.arquivo === "Lançamento manual" ? c.arquivo : `${c.arquivo} (editado)`,
+        } : c));
+      }
+      return [{
+        id: `manual-${alunoManual.id}-${Date.now()}`,
+        arquivo: "Lançamento manual",
+        estado: "lido",
+        nomeLido: alunoManual.nome,
+        inscricaoLida: alunoManual.protocolo.split("-").pop() ?? String(alunoManual.numero),
+        respostas,
+        inscritoId: alunoManual.id,
+        confianca: "nome",
+        alternativas: [],
+      }, ...cs];
+    });
+    toast({
+      title: `Gabarito salvo — ${alunoManual.nome}`,
+      description: `${nota.acertos}/${nota.total} acertos. Confira e lance em "3. Lançar notas".`,
+    });
+    setAlunoManual(null);
+    setRespostasManuais([]);
+    setBuscaAluno("");
+  };
 
   const baixarExcel = async () => {
     const XLSX = await import("xlsx");
@@ -235,12 +309,19 @@ export default function CorrecaoPorFotoPage() {
       <section className="rounded-[2rem] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-black">1. Gabarito certo {chave && <span className="text-sm font-bold text-slate-500">({chave.length} questões)</span>}</h2>
-          <label className="inline-flex items-center gap-2 h-11 px-4 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-black cursor-pointer">
-            {lendoChave ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
-            {chave ? "Trocar foto do gabarito" : "Enviar foto do gabarito"}
-            <input type="file" accept="image/*" className="hidden" disabled={lendoChave}
-              onChange={(e) => { enviarGabarito(e.target.files?.[0]); e.target.value = ""; }} />
-          </label>
+          <div className="flex flex-wrap gap-2">
+            {!chave && (
+              <Button variant="outline" onClick={() => setChave(Array<Marca>(50).fill(null))} className="h-11 rounded-xl font-black text-sm">
+                <PenLine className="h-4 w-4 mr-2" /> Preencher à mão (50 questões)
+              </Button>
+            )}
+            <label className="inline-flex items-center gap-2 h-11 px-4 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-black cursor-pointer">
+              {lendoChave ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
+              {chave ? "Trocar foto do gabarito" : "Enviar foto do gabarito"}
+              <input type="file" accept="image/*" className="hidden" disabled={lendoChave}
+                onChange={(e) => { enviarGabarito(e.target.files?.[0]); e.target.value = ""; }} />
+            </label>
+          </div>
         </div>
         {chave && (
           <>
@@ -255,11 +336,6 @@ export default function CorrecaoPorFotoPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-black">2. Cartões dos alunos</h2>
           <div className="flex flex-wrap gap-2">
-            <label className={`inline-flex items-center gap-2 h-11 px-4 rounded-xl text-white text-sm font-black ${chave && inscritos ? "bg-orange-500 hover:bg-orange-600 cursor-pointer" : "bg-slate-300 cursor-not-allowed"}`}>
-              <Camera className="h-4 w-4" /> Enviar fotos dos cartões
-              <input type="file" accept="image/*" multiple className="hidden" disabled={!chave || !inscritos}
-                onChange={(e) => { enviarCartoes(e.target.files); e.target.value = ""; }} />
-            </label>
             <Button variant="outline" onClick={baixarExcel} disabled={!linhas.some((l) => l.correcao)} className="h-11 rounded-xl font-black text-sm">
               <Download className="h-4 w-4 mr-2" /> Baixar Excel
             </Button>
@@ -269,7 +345,138 @@ export default function CorrecaoPorFotoPage() {
             </Button>
           </div>
         </div>
-        {!chave && <p className="text-sm text-slate-500">Envie primeiro o gabarito certo.</p>}
+
+        {/* Abas: Por foto | Pesquisar aluno */}
+        <div className="flex flex-wrap gap-1.5 rounded-2xl bg-slate-100 dark:bg-slate-800 p-1">
+          <button
+            type="button"
+            onClick={() => setAbaCartoes("foto")}
+            className={`flex-1 min-w-[140px] h-10 px-4 rounded-xl text-xs font-black inline-flex items-center justify-center gap-2 transition-all ${abaCartoes === "foto" ? "bg-white dark:bg-slate-900 text-orange-600 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
+          >
+            <Camera className="h-4 w-4" /> Corrigir por foto
+          </button>
+          <button
+            type="button"
+            onClick={() => setAbaCartoes("pesquisar")}
+            className={`flex-1 min-w-[180px] h-10 px-4 rounded-xl text-xs font-black inline-flex items-center justify-center gap-2 transition-all ${abaCartoes === "pesquisar" ? "bg-white dark:bg-slate-900 text-orange-600 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
+          >
+            <Search className="h-4 w-4" /> Pesquisar aluno e lançar gabarito
+          </button>
+        </div>
+
+        {!chave && <p className="text-sm text-slate-500">Defina primeiro o gabarito certo (por foto ou à mão).</p>}
+
+        {abaCartoes === "pesquisar" && chave && (
+          <div className="space-y-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-4">
+            {!alunoManual ? (
+              <div className="space-y-3">
+                <div className="relative">
+                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                  <Input
+                    value={buscaAluno}
+                    onChange={(e) => setBuscaAluno(e.target.value)}
+                    placeholder="Pesquisar nome do aluno, nº de inscrição ou sala..."
+                    className="pl-10 h-11 rounded-xl bg-white dark:bg-slate-900 font-medium"
+                  />
+                </div>
+                {!inscritos ? (
+                  <p className="text-xs text-slate-500 flex items-center gap-2"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando alunos inscritos...</p>
+                ) : (
+                  <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                    {inscritosFiltrados.map((aluno) => {
+                      const naFila = cartaoPorInscrito.get(aluno.id);
+                      const jaLancado = lancadoDe.get(aluno.id);
+                      const notaFila = naFila ? corrigir(chave, naFila.respostas) : null;
+                      return (
+                        <button
+                          key={aluno.id}
+                          type="button"
+                          onClick={() => selecionarAlunoManual(aluno)}
+                          className="w-full px-4 py-3 text-left flex flex-wrap items-center justify-between gap-2 hover:bg-orange-50 dark:hover:bg-orange-500/10 transition-colors"
+                        >
+                          <div>
+                            <p className="text-sm font-black text-slate-900 dark:text-white">{aluno.nome}</p>
+                            <p className="text-xs text-slate-500">
+                              nº {aluno.protocolo.split("-").pop()}{aluno.sala ? ` · Sala ${aluno.sala}` : ""}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 text-xs font-bold">
+                            {notaFila && (
+                              <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800">
+                                Na fila: {notaFila.acertos}/{notaFila.total}
+                              </span>
+                            )}
+                            {jaLancado && (
+                              <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800">
+                                Lançada: {jaLancado.acertos}/{jaLancado.total}
+                              </span>
+                            )}
+                            <span className="text-orange-600 font-black">Lançar →</span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                    {inscritosFiltrados.length === 0 && (
+                      <p className="p-4 text-sm text-slate-500 text-center">Nenhum inscrito encontrado para &ldquo;{buscaAluno}&rdquo;.</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-4">
+                  <div>
+                    <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">Aluno selecionado</p>
+                    <p className="text-base font-black text-slate-900 dark:text-white">{alunoManual.nome}</p>
+                    <p className="text-xs text-slate-500">
+                      nº {alunoManual.protocolo.split("-").pop()}{alunoManual.sala ? ` · Sala ${alunoManual.sala}` : ""}
+                    </p>
+                  </div>
+                  {correcaoManual && (
+                    <div className="text-right">
+                      <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">Acertos</p>
+                      <p className="text-2xl font-black tabular-nums text-orange-600">
+                        {correcaoManual.acertos}<span className="text-sm text-slate-400">/{correcaoManual.total}</span>
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                <GradeManualRapida
+                  chave={chave}
+                  valores={respostasManuais}
+                  onChange={(i, m) => setRespostasManuais((prev) => prev.map((x, j) => (j === i ? m : x)))}
+                />
+
+                <div className="flex flex-wrap justify-between gap-2 pt-1">
+                  <Button variant="outline" type="button" onClick={() => setRespostasManuais(Array<Marca>(chave.length).fill(null))} className="h-10 rounded-xl text-xs font-black">
+                    Limpar respostas
+                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" type="button" onClick={() => { setAlunoManual(null); setRespostasManuais([]); }} className="h-10 rounded-xl text-xs font-black">
+                      Trocar aluno
+                    </Button>
+                    <Button type="button" onClick={salvarCartaoManual} className="h-10 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-black px-5">
+                      <Save className="h-4 w-4 mr-2" /> Salvar gabarito do aluno
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {abaCartoes === "foto" && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-slate-500">Envie até várias fotos de cartões de uma vez para a IA ler automaticamente.</p>
+            <label className={`inline-flex items-center gap-2 h-11 px-4 rounded-xl text-white text-sm font-black ${chave && inscritos ? "bg-orange-500 hover:bg-orange-600 cursor-pointer" : "bg-slate-300 cursor-not-allowed"}`}>
+              <Camera className="h-4 w-4" /> Enviar fotos dos cartões
+              <input type="file" accept="image/*" multiple className="hidden" disabled={!chave || !inscritos}
+                onChange={(e) => { enviarCartoes(e.target.files); e.target.value = ""; }} />
+            </label>
+          </div>
+        )}
+
         {resumo.total > 0 && (
           <p className="text-sm font-bold text-slate-600 dark:text-slate-300">
             {resumo.total} cartão(ões){resumo.lendo ? ` · lendo ${resumo.lendo}…` : ""}
@@ -281,8 +488,12 @@ export default function CorrecaoPorFotoPage() {
         <ul className="divide-y divide-slate-100 dark:divide-slate-800">
           {linhas.map(({ c, inscrito, correcao }) => {
             const repetido = inscrito && (repetidos.get(inscrito.id) ?? 0) > 1;
-            const opcoes = [...c.alternativas.map((id) => porId.get(id)).filter(Boolean) as Inscrito[],
+            const termoCard = normalizarBusca(filtroCard[c.id]).trim();
+            const baseOpcoes = [...c.alternativas.map((id) => porId.get(id)).filter(Boolean) as Inscrito[],
               ...(inscritos ?? []).filter((i) => !c.alternativas.includes(i.id))];
+            const opcoes = termoCard
+              ? baseOpcoes.filter((i) => normalizarBusca(`${i.nome} ${i.protocolo} ${i.sala ?? ""}`).includes(termoCard))
+              : baseOpcoes;
             return (
               <li key={c.id} className="py-3 space-y-2">
                 <div className="flex flex-wrap items-center gap-3">
@@ -295,14 +506,24 @@ export default function CorrecaoPorFotoPage() {
                   <div className="min-w-0 flex-1">
                     <p className="text-xs text-slate-500 truncate">{c.arquivo}{c.nomeLido ? ` · lido: “${c.nomeLido}”` : ""}{c.inscricaoLida ? ` · nº ${c.inscricaoLida}` : ""}</p>
                     {c.estado === "lido" ? (
-                      <select
-                        value={c.inscritoId ?? ""} onChange={(e) => atualizar(c.id, { inscritoId: e.target.value || null, confianca: e.target.value ? "nome" : "nenhum" })}
-                        className="mt-1 w-full max-w-md h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 text-sm font-bold"
-                        aria-label="Aluno deste cartão"
-                      >
-                        <option value="">— Não achei: escolher o aluno —</option>
-                        {opcoes.map((i) => <option key={i.id} value={i.id}>{i.nome} · nº {i.protocolo.split("-").pop()}{i.sala ? ` · sala ${i.sala}` : ""}</option>)}
-                      </select>
+                      <div className="mt-1 space-y-1 max-w-md">
+                        {(!inscrito || c.confianca === "parecido") && (
+                          <Input
+                            value={filtroCard[c.id] ?? ""}
+                            onChange={(e) => setFiltroCard((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                            placeholder="Filtrar lista por nome ou nº..."
+                            className="h-8 text-xs rounded-lg"
+                          />
+                        )}
+                        <select
+                          value={c.inscritoId ?? ""} onChange={(e) => atualizar(c.id, { inscritoId: e.target.value || null, confianca: e.target.value ? "nome" : "nenhum" })}
+                          className="w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 text-sm font-bold"
+                          aria-label="Aluno deste cartão"
+                        >
+                          <option value="">— Não achei: escolher o aluno —</option>
+                          {opcoes.map((i) => <option key={i.id} value={i.id}>{i.nome} · nº {i.protocolo.split("-").pop()}{i.sala ? ` · sala ${i.sala}` : ""}</option>)}
+                        </select>
+                      </div>
                     ) : c.estado === "erro" ? <p className="text-sm font-bold text-red-600">{c.erro}</p> : <p className="text-sm text-slate-500">Lendo a foto…</p>}
                     {c.estado === "lido" && (c.confianca === "parecido" || repetido || c.erro) && (
                       <p className="text-xs font-bold text-amber-700 mt-0.5">
@@ -350,6 +571,62 @@ export default function CorrecaoPorFotoPage() {
         nomeDe={(id) => porId.get(id)?.nome ?? "Inscrição removida"}
         onMudou={carregarLancados}
       />
+    </div>
+  );
+}
+
+function GradeManualRapida({ chave, valores, onChange }: {
+  chave: Marca[]; valores: Marca[]; onChange: (i: number, m: Marca) => void;
+}) {
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-2">
+      {chave.map((gab, i) => {
+        const atual = valores[i] ?? null;
+        const anuladaNoGab = gab === null || gab === "*";
+        const certa = atual !== null && !anuladaNoGab && atual === gab;
+        const errada = atual !== null && !anuladaNoGab && atual !== gab;
+        const fundo = certa
+          ? "border-emerald-300 bg-emerald-50 dark:bg-emerald-500/10"
+          : errada
+            ? "border-red-300 bg-red-50 dark:bg-red-500/10"
+            : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900";
+        return (
+          <div key={i} className={`rounded-xl border p-2 space-y-1.5 ${fundo}`}>
+            <div className="flex items-center justify-between text-[10px] font-black text-slate-500">
+              <span>Q{i + 1}</span>
+              <span className="text-slate-400">{anuladaNoGab ? "Anul." : `Gab: ${gab}`}</span>
+            </div>
+            <div className="flex gap-1">
+              {LETRAS.map((letra) => (
+                <button
+                  key={letra}
+                  type="button"
+                  onClick={() => onChange(i, atual === letra ? null : letra)}
+                  className={`flex-1 h-7 rounded-md text-[11px] font-black transition-all ${atual === letra
+                    ? certa
+                      ? "bg-emerald-600 text-white shadow-sm"
+                      : errada
+                        ? "bg-red-500 text-white shadow-sm"
+                        : "bg-orange-500 text-white shadow-sm"
+                    : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200"}`}
+                >
+                  {letra}
+                </button>
+              ))}
+              <button
+                type="button"
+                title="Duas ou mais marcadas (anulada)"
+                onClick={() => onChange(i, atual === "*" ? null : "*")}
+                className={`px-1.5 h-7 rounded-md text-[10px] font-black transition-all ${atual === "*"
+                  ? "bg-amber-500 text-white shadow-sm"
+                  : "bg-slate-100 dark:bg-slate-800 text-slate-400 hover:bg-slate-200"}`}
+              >
+                2+
+              </button>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

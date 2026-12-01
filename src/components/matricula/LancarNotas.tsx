@@ -24,7 +24,7 @@ export interface Pronto {
   acertos: number;
   total: number;
 }
-export interface Lancado { matricula_id: string; acertos: number; total: number; perfil_id: string | null; lancado_em: string }
+export interface Lancado { matricula_id: string; acertos: number; total: number; perfil_id: string | null; lancado_em: string; respostas?: Marca[] }
 type EscolhaDaTela = Escolha & { lancada: boolean };
 
 const rotuloDaConta = (c: Conta) => `${c.nome}${c.login ? ` · ${c.login}` : ""}${c.sala ? ` · sala ${c.sala}` : ""}${c.usada === false ? " · nunca entrou" : ""}`;

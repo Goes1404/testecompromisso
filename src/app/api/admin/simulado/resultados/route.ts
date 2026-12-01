@@ -123,7 +123,14 @@ export async function GET() {
   if (res.error) return NextResponse.json({ error: "Não deu para ler as notas lançadas." }, { status: 500 });
   return NextResponse.json({
     gabarito: gab.data ? respostasDe(gab.data.chave) : null,
-    resultados: res.data.map((r) => ({ matricula_id: r.matricula_id, acertos: r.acertos, total: r.total, perfil_id: r.perfil_id, lancado_em: r.lancado_em })),
+    resultados: res.data.map((r) => ({
+      matricula_id: r.matricula_id,
+      acertos: r.acertos,
+      total: r.total,
+      perfil_id: r.perfil_id,
+      lancado_em: r.lancado_em,
+      respostas: respostasDe(r.respostas),
+    })),
   });
 }
 
