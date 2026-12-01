@@ -25,6 +25,7 @@ export default function SimuladoCorrecaoPage() {
   const [selectedExamId, setSelectedExamId] = useState('');
   const [exam, setExam] = useState<Exam | null>(null);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
+  const [salas, setSalas] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState<'gabarito' | 'pesquisar' | 'lancar' | 'geral'>('gabarito');
   const [subTab, setSubTab] = useState<'score' | 'card' | 'excel'>('score');
@@ -72,6 +73,7 @@ export default function SimuladoCorrecaoPage() {
       const d = await r.json();
       setExam(d.exam);
       setAttempts(d.attempts || []);
+      setSalas(d.salas || []);
       setGabarito(d.exam?.answer_key || Array(TOTAL_Q).fill(''));
     } catch (e) {
       console.error('Erro ao carregar simulado:', e);
@@ -345,7 +347,7 @@ export default function SimuladoCorrecaoPage() {
                 )}
 
                 {!cardStudentId ? (
-                  <StudentSearchField attempts={attempts} onSelect={selectStudentForCard} />
+                  <StudentSearchField attempts={attempts} salas={salas} onSelect={selectStudentForCard} />
                 ) : (
                   <CardAnswerEditor
                     studentName={cardStudentName}
@@ -387,6 +389,7 @@ export default function SimuladoCorrecaoPage() {
                     {!scoreStudentId ? (
                       <StudentSearchField
                         attempts={attempts}
+                        salas={salas}
                         onSelect={(s) => {
                           setScoreStudentId(s.id);
                           setScoreStudentName(s.name);
@@ -428,7 +431,7 @@ export default function SimuladoCorrecaoPage() {
                       </div>
                     )}
                     {!cardStudentId ? (
-                      <StudentSearchField attempts={attempts} onSelect={selectStudentForCard} />
+                      <StudentSearchField attempts={attempts} salas={salas} onSelect={selectStudentForCard} />
                     ) : (
                       <CardAnswerEditor
                         studentName={cardStudentName}
@@ -618,9 +621,11 @@ export default function SimuladoCorrecaoPage() {
 
 function StudentSearchField({
   attempts,
+  salas,
   onSelect,
 }: {
   attempts: Attempt[];
+  salas: string[];
   onSelect: (student: StudentMatch) => void;
 }) {
   const [name, setName] = useState('');
@@ -630,11 +635,6 @@ function StudentSearchField({
   const [searched, setSearched] = useState(false);
 
   const runSearch = useCallback(async (qName: string, qSala: string) => {
-    if (qName.trim().length < 2 && !qSala.trim()) {
-      setResults([]);
-      setSearched(false);
-      return;
-    }
     setSearching(true);
     try {
       const r = await fetch('/api/teacher/simulado-correcao', {
@@ -652,13 +652,13 @@ function StudentSearchField({
 
   useEffect(() => {
     const t = setTimeout(() => {
-      if (name.trim().length >= 2 || sala.trim()) runSearch(name, sala);
-      else { setResults([]); setSearched(false); }
-    }, 250);
+      runSearch(name, sala);
+    }, name || sala ? 220 : 0);
     return () => clearTimeout(t);
   }, [name, sala, runSearch]);
 
   const attemptByUser = new Map(attempts.map(a => [a.user_id, a]));
+  const formatSala = (s: string) => (/^sala\b/i.test(s) ? s : `Sala ${s}`);
 
   return (
     <div className="space-y-3">
@@ -666,22 +666,37 @@ function StudentSearchField({
         <div className="relative flex-1 min-w-48">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
           <Input
-            placeholder="Digite o nome do aluno (mín. 2 letras)..."
+            placeholder="Pesquisar nome do aluno..."
             value={name}
             onChange={e => setName(e.target.value)}
             className="pl-9 h-11 rounded-xl border-none bg-slate-50 font-medium"
           />
         </div>
-        <Input
-          placeholder="Sala (opcional)"
-          value={sala}
-          onChange={e => setSala(e.target.value)}
-          className="w-36 h-11 rounded-xl border-none bg-slate-50 font-medium"
-        />
+        {salas.length > 0 ? (
+          <select
+            value={sala}
+            onChange={e => setSala(e.target.value)}
+            aria-label="Filtrar por sala"
+            className="h-11 rounded-xl bg-slate-50 px-3 text-sm font-bold text-primary border border-slate-200"
+          >
+            <option value="">Todas as salas</option>
+            {salas.map(s => (
+              <option key={s} value={s}>{formatSala(s)}</option>
+            ))}
+            <option value="__sem_sala__">Sem sala</option>
+          </select>
+        ) : (
+          <Input
+            placeholder="Sala (opcional)"
+            value={sala}
+            onChange={e => setSala(e.target.value)}
+            className="w-36 h-11 rounded-xl border-none bg-slate-50 font-medium"
+          />
+        )}
         <Button
           type="button"
           onClick={() => runSearch(name, sala)}
-          disabled={searching || (!name.trim() && !sala.trim())}
+          disabled={searching}
           className="h-11 rounded-xl px-4 font-black text-xs"
         >
           {searching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4 mr-1.5" />}
@@ -690,7 +705,7 @@ function StudentSearchField({
       </div>
 
       {searched && (
-        <div className="bg-white border border-slate-100 rounded-2xl shadow-lg overflow-hidden max-h-64 overflow-y-auto">
+        <div className="bg-white border border-slate-100 rounded-2xl shadow-lg overflow-hidden max-h-80 overflow-y-auto">
           {results.map(s => {
             const existing = attemptByUser.get(s.id);
             return (
@@ -703,7 +718,7 @@ function StudentSearchField({
                 <div>
                   <p className="text-sm font-bold text-primary">{s.name}</p>
                   <p className="text-xs text-slate-400">
-                    {s.sala ? `Sala ${s.sala}` : 'Sem sala'}{s.institution ? ` · ${s.institution}` : ''}
+                    {s.sala ? formatSala(s.sala) : 'Sem sala'}{s.institution ? ` · ${s.institution}` : ''}
                   </p>
                 </div>
                 {existing ? (

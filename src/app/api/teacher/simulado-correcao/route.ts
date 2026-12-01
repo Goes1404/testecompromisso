@@ -35,6 +35,38 @@ const norm = (s: string) =>
   (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
     .replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, ' ').trim();
 
+const salaOrder = (s: string | null | undefined) => {
+  const m = (s ?? '').match(/\d+/);
+  return m ? Number(m[0]) : 9999;
+};
+
+const compareBySalaAndName = (
+  a: { name: string; sala: string | null },
+  b: { name: string; sala: string | null },
+) => {
+  const sa = salaOrder(a.sala);
+  const sb = salaOrder(b.sala);
+  if (sa !== sb) return sa - sb;
+  const sc = (a.sala || '\uffff').localeCompare(b.sala || '\uffff', 'pt-BR', { numeric: true, sensitivity: 'base' });
+  if (sc !== 0) return sc;
+  return a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' });
+};
+
+const matchesSalaFilter = (studentSala: string | null, rawFilter: string) => {
+  const f = normalizarBusca(rawFilter).trim();
+  if (!f) return true;
+  if (f === '__sem_sala__') return !studentSala?.trim();
+  const s = normalizarBusca(studentSala).trim();
+  if (!s) return false;
+  if (s === f) return true;
+  const fNum = f.match(/^(?:sala\s*)?(\d+)$/);
+  if (fNum) {
+    const sNum = s.match(/^(?:sala\s*)?(\d+)$/);
+    return sNum ? sNum[1] === fNum[1] : false;
+  }
+  return s.includes(f);
+};
+
 function bestMatch<T extends { id: string; name: string }>(target: string, profiles: T[]) {
   const tn = norm(target);
   const tokens = tn.split(' ');
@@ -76,17 +108,23 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ exams: data });
   }
 
-  // Get specific exam + all attempts + student names
-  const [examRes, attemptsRes] = await Promise.all([
+  // Get specific exam + all attempts + student names + distinct salas
+  const [examRes, attemptsRes, salasRes] = await Promise.all([
     db.from('exams').select('id, title, year, answer_key').eq('id', examId).single(),
     db.from('exam_attempts')
       .select('id, user_id, score, answers, completed_at, profile:profiles!user_id(name)')
       .eq('exam_id', examId)
       .order('completed_at', { ascending: false }),
+    carregarTudo<{ id: string; sala: string | null }>((de, ate) =>
+      db.from('profiles').select('id, sala').eq('role', 'student').is('arquivado_em', null).order('id').range(de, ate),
+    ),
   ]);
 
   if (examRes.error) return NextResponse.json({ error: examRes.error.message }, { status: 500 });
-  return NextResponse.json({ exam: examRes.data, attempts: attemptsRes.data || [] });
+  const salas = [...new Set(salasRes.data.map(p => p.sala?.trim()).filter((s): s is string => !!s))]
+    .sort((a, b) => salaOrder(a) - salaOrder(b) || a.localeCompare(b, 'pt-BR', { numeric: true, sensitivity: 'base' }));
+
+  return NextResponse.json({ exam: examRes.data, attempts: attemptsRes.data || [], salas });
 }
 
 export async function POST(req: NextRequest) {
@@ -181,8 +219,7 @@ export async function POST(req: NextRequest) {
   if (action === 'search_students') {
     const { name, sala } = body as { name?: string; sala?: string };
     const qName = (name ?? '').trim();
-    const qSala = normalizarBusca(sala).trim();
-    if (!qName && !qSala) return NextResponse.json({ students: [] });
+    const qSala = (sala ?? '').trim();
 
     const { data, error } = await carregarTudo<{ id: string; name: string | null; full_name: string | null; sala: string | null; institution: string | null }>(
       (de, ate) =>
@@ -197,12 +234,12 @@ export async function POST(req: NextRequest) {
 
     const students = data
       .filter(p => {
-        if (qSala && !normalizarBusca(p.sala).includes(qSala)) return false;
+        if (qSala && !matchesSalaFilter(p.sala, qSala)) return false;
         return qName ? bateComBusca({ name: p.name, full_name: p.full_name }, qName) : true;
       })
       .map(p => ({ id: p.id, name: p.name?.trim() || p.full_name?.trim() || 'Aluno', sala: p.sala, institution: p.institution }))
-      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
-      .slice(0, 50);
+      .sort(compareBySalaAndName)
+      .slice(0, qSala || qName ? 120 : 60);
 
     return NextResponse.json({ students });
   }

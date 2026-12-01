@@ -83,6 +83,7 @@ export default function CorrecaoPorFotoPage() {
   const [faltaMigration, setFaltaMigration] = useState(false);
   const [abaCartoes, setAbaCartoes] = useState<"foto" | "pesquisar">("foto");
   const [buscaAluno, setBuscaAluno] = useState("");
+  const [salaFiltro, setSalaFiltro] = useState<string>("todas");
   const [alunoManual, setAlunoManual] = useState<Inscrito | null>(null);
   const [respostasManuais, setRespostasManuais] = useState<Marca[]>([]);
   const [filtroCard, setFiltroCard] = useState<Record<string, string>>({});
@@ -220,17 +221,30 @@ export default function CorrecaoPorFotoPage() {
     return m;
   }, [cartoes]);
 
+  const inscritosOrdenados = useMemo(
+    () => [...(inscritos ?? [])].sort((a, b) =>
+      (a.sala ?? 9999) - (b.sala ?? 9999) || a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" })),
+    [inscritos],
+  );
+
+  const salasDisponiveis = useMemo(
+    () => [...new Set((inscritos ?? []).map((i) => i.sala).filter((s): s is number => s !== null))].sort((a, b) => a - b),
+    [inscritos],
+  );
+
+  const temSemSala = useMemo(() => (inscritos ?? []).some((i) => i.sala === null), [inscritos]);
+
   const inscritosFiltrados = useMemo(() => {
-    if (!inscritos) return [];
     const termos = normalizarBusca(buscaAluno).trim().split(/\s+/).filter(Boolean);
-    if (!termos.length) return inscritos.slice(0, 25);
-    return inscritos
-      .filter((i) => {
-        const alvo = normalizarBusca(`${i.nome} ${i.protocolo} ${i.numero} ${i.sala ? `sala ${i.sala}` : ""}`);
-        return termos.every((t) => alvo.includes(t));
-      })
-      .slice(0, 30);
-  }, [inscritos, buscaAluno]);
+    const filtrados = inscritosOrdenados.filter((i) => {
+      if (salaFiltro === "sem_sala" && i.sala !== null) return false;
+      if (salaFiltro !== "todas" && salaFiltro !== "sem_sala" && i.sala !== Number(salaFiltro)) return false;
+      if (!termos.length) return true;
+      const alvo = normalizarBusca(`${i.nome} ${i.protocolo} ${i.numero} ${i.sala ? `sala ${i.sala}` : ""}`);
+      return termos.every((t) => alvo.includes(t));
+    });
+    return filtrados.slice(0, salaFiltro !== "todas" || termos.length ? 100 : 60);
+  }, [inscritosOrdenados, buscaAluno, salaFiltro]);
 
   const selecionarAlunoManual = (aluno: Inscrito) => {
     const total = chave?.length || 50;
@@ -370,14 +384,28 @@ export default function CorrecaoPorFotoPage() {
           <div className="space-y-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-4">
             {!alunoManual ? (
               <div className="space-y-3">
-                <div className="relative">
-                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                  <Input
-                    value={buscaAluno}
-                    onChange={(e) => setBuscaAluno(e.target.value)}
-                    placeholder="Pesquisar nome do aluno, nº de inscrição ou sala..."
-                    className="pl-10 h-11 rounded-xl bg-white dark:bg-slate-900 font-medium"
-                  />
+                <div className="flex flex-wrap gap-2">
+                  <div className="relative flex-1 min-w-52">
+                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                    <Input
+                      value={buscaAluno}
+                      onChange={(e) => setBuscaAluno(e.target.value)}
+                      placeholder="Pesquisar nome do aluno ou nº de inscrição..."
+                      className="pl-10 h-11 rounded-xl bg-white dark:bg-slate-900 font-medium"
+                    />
+                  </div>
+                  <select
+                    value={salaFiltro}
+                    onChange={(e) => setSalaFiltro(e.target.value)}
+                    aria-label="Filtrar por sala"
+                    className="h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-sm font-bold"
+                  >
+                    <option value="todas">Todas as salas</option>
+                    {salasDisponiveis.map((s) => (
+                      <option key={s} value={String(s)}>Sala {s}</option>
+                    ))}
+                    {temSemSala && <option value="sem_sala">Sem sala</option>}
+                  </select>
                 </div>
                 {!inscritos ? (
                   <p className="text-xs text-slate-500 flex items-center gap-2"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando alunos inscritos...</p>
@@ -490,7 +518,7 @@ export default function CorrecaoPorFotoPage() {
             const repetido = inscrito && (repetidos.get(inscrito.id) ?? 0) > 1;
             const termoCard = normalizarBusca(filtroCard[c.id]).trim();
             const baseOpcoes = [...c.alternativas.map((id) => porId.get(id)).filter(Boolean) as Inscrito[],
-              ...(inscritos ?? []).filter((i) => !c.alternativas.includes(i.id))];
+              ...inscritosOrdenados.filter((i) => !c.alternativas.includes(i.id))];
             const opcoes = termoCard
               ? baseOpcoes.filter((i) => normalizarBusca(`${i.nome} ${i.protocolo} ${i.sala ?? ""}`).includes(termoCard))
               : baseOpcoes;
