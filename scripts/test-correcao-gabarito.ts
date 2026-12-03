@@ -2,7 +2,7 @@
  * Correção do simulado por foto: leitura → correção → achar o aluno.
  * `npx tsx scripts/test-correcao-gabarito.ts` — roda dentro de `npm test`.
  */
-import { marca, respostasDe, corrigir, acharAluno, semelhanca, Inscrito, linhaDoResultado } from "../src/lib/correcao-gabarito";
+import { marca, respostasDe, corrigir, acharAluno, semelhanca, Inscrito, linhaDoResultado, leituraSuspeita } from "../src/lib/correcao-gabarito";
 
 let falhas = 0;
 const eq = (n: string, a: unknown, b: unknown) => {
@@ -35,6 +35,17 @@ eq("nome curto que bate com duas: pede conferência e mostra a outra", [ambiguo.
 eq("nome que não existe", acharAluno({ nome: "Fulano Beltrano", inscricao: null }, inscritos).confianca, "nenhum");
 eq("primeiro nome diferente derruba", semelhanca("Pedro Lima", "João Pedro Lima") < 0.85, true);
 eq("linha do Excel", linhaDoResultado({ nomeLido: "Lucas", inscrito: inscritos[0], correcao: c, respostas: chave }).Acertos, 3);
+
+const ciclo = Array.from({ length: 50 }, (_, i) => (["A", "B", "C", "D", "E"] as const)[i % 5]);
+eq("detecta leitura repetida da IA", Boolean(leituraSuspeita(ciclo)), true);
+const todasB = Array.from({ length: 50 }, () => "B" as const);
+eq("detecta leitura quase toda igual", Boolean(leituraSuspeita(todasB)), true);
+const real = respostasDe([
+  "C","D","D","B","D","D","E","C","A","E","A","B","E","A","A","B","C","A","E","C",
+  "D","E","A","C","E","E","A","E","B","D","A","E","D","D","B","A","D","C","B","D",
+  "E","C","C","A","B","C","D","D","C","E",
+]);
+eq("não acusa gabarito real variado", leituraSuspeita(real), null);
 
 if (falhas) { console.error(`\n${falhas} falha(s)`); process.exit(1); }
 console.log("\ntudo ok");

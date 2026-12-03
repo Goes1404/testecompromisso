@@ -125,13 +125,13 @@ export function LancarNotas({ chave, prontos, foraDoLancamento, lancados, nomeDe
     : [];
 
   return (
-    <section className={`rounded-[2rem] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-sm ${chave ? "" : "opacity-50"}`}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section className={`rounded-3xl sm:rounded-[2rem] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4 shadow-sm ${chave ? "" : "opacity-50"}`}>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <h2 className="text-lg font-black">3. Lançar notas</h2>
         {!escolhas && (
           <Button onClick={conferir} disabled={!chave || !prontos.length || !!ocupado || faltaMigration}
-            className="h-11 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-black text-sm">
-            {ocupado === "previa" ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <UserCheck className="h-4 w-4 mr-2" />}
+            className="min-h-11 h-auto py-2.5 w-full sm:w-auto rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-black text-sm whitespace-normal text-center">
+            {ocupado === "previa" ? <Loader2 className="h-4 w-4 mr-2 animate-spin shrink-0" /> : <UserCheck className="h-4 w-4 mr-2 shrink-0" />}
             Conferir e lançar {prontos.length || ""} nota(s)
           </Button>
         )}
@@ -150,8 +150,8 @@ export function LancarNotas({ chave, prontos, foraDoLancamento, lancados, nomeDe
       )}
 
       {escolhas && resumo && (
-        <div className="rounded-2xl border-2 border-orange-200 dark:border-orange-500/30 p-4 space-y-4">
-          <dl className="grid grid-cols-3 gap-2 text-center">
+        <div className="rounded-2xl border-2 border-orange-200 dark:border-orange-500/30 p-3 sm:p-4 space-y-4">
+          <dl className="grid grid-cols-3 gap-1.5 sm:gap-2 text-center">
             <Numero valor={resumo.comConta} rotulo="na plataforma e no link" cor="text-emerald-700" />
             <Numero valor={resumo.semConta} rotulo="só no link (sem conta)" cor="text-slate-700 dark:text-slate-200" />
             <Numero valor={resumo.duvida} rotulo="para você escolher" cor={resumo.duvida ? "text-amber-700" : "text-slate-400"} />
@@ -225,14 +225,14 @@ export function LancarNotas({ chave, prontos, foraDoLancamento, lancados, nomeDe
           {verLancadas && (
             <ul className="divide-y divide-emerald-200/70 dark:divide-emerald-500/20">
               {[...lancados].sort((a, b) => nomeDe(a.matricula_id).localeCompare(nomeDe(b.matricula_id), "pt-BR")).map((l) => (
-                <li key={l.matricula_id} className="py-2 flex items-center gap-3">
+                <li key={l.matricula_id} className="py-2.5 flex items-center gap-3">
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold text-slate-900 dark:text-white">{nomeDe(l.matricula_id)}</p>
+                    <p className="text-sm font-bold text-slate-900 dark:text-white break-words">{nomeDe(l.matricula_id)}</p>
                     <p className="text-xs text-slate-500">{l.acertos}/{l.total} · {l.perfil_id ? "na plataforma e no link" : "só no link"}</p>
                   </div>
                   <button type="button" onClick={() => apagar(l.matricula_id)} disabled={apagando === l.matricula_id}
                     aria-label={`Apagar a nota de ${nomeDe(l.matricula_id)}`}
-                    className="h-9 px-3 rounded-lg border border-red-200 text-red-700 text-xs font-bold inline-flex items-center gap-1 bg-white dark:bg-slate-900">
+                    className="h-9 px-3 rounded-lg border border-red-200 text-red-700 text-xs font-bold inline-flex items-center gap-1 bg-white dark:bg-slate-900 shrink-0">
                     {apagando === l.matricula_id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />} Apagar
                   </button>
                 </li>
@@ -247,9 +247,9 @@ export function LancarNotas({ chave, prontos, foraDoLancamento, lancados, nomeDe
 
 function Numero({ valor, rotulo, cor }: { valor: number; rotulo: string; cor: string }) {
   return (
-    <div>
-      <dd className={`text-3xl font-black italic tabular-nums leading-none ${cor}`}>{valor}</dd>
-      <dt className="text-[11px] font-bold text-slate-500 mt-1 leading-tight">{rotulo}</dt>
+    <div className="min-w-0">
+      <dd className={`text-2xl sm:text-3xl font-black italic tabular-nums leading-none ${cor}`}>{valor}</dd>
+      <dt className="text-[10px] sm:text-[11px] font-bold text-slate-500 mt-1 leading-tight break-words">{rotulo}</dt>
     </div>
   );
 }

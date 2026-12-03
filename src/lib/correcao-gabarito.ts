@@ -73,6 +73,36 @@ export function corrigir(chave: Marca[], respostas: Marca[]): Correcao {
   return { acertos: porQuestao.filter((q) => q === "certa").length, total: chave.length, porQuestao };
 }
 
+/**
+ * Detecta leituras em que a IA inventou um padrão repetitivo (ex.: A-B-C-D-E em
+ * sequência ou quase todas com a mesma letra) em vez de ler as bolinhas reais.
+ */
+export function leituraSuspeita(respostas: Marca[]): string | null {
+  const marcadas = respostas.filter((r): r is Exclude<Marca, null> => r !== null);
+  if (marcadas.length < 20) return null;
+
+  const contagem = new Map<string, number>();
+  for (const r of marcadas) contagem.set(r, (contagem.get(r) ?? 0) + 1);
+  const maxFreq = Math.max(...contagem.values());
+  if (maxFreq / marcadas.length >= 0.85) {
+    return "Leitura suspeita (quase todas as questões com a mesma letra). Confira ou lance manualmente.";
+  }
+
+  const cauda = respostas.slice(Math.min(15, Math.floor(respostas.length / 3)));
+  if (cauda.length >= 20 && cauda.every((r) => r !== null)) {
+    for (let periodo = 1; periodo <= 6; periodo++) {
+      let iguais = 0;
+      for (let i = 0; i < cauda.length; i++) {
+        if (cauda[i] === cauda[i % periodo]) iguais++;
+      }
+      if (iguais / cauda.length >= 0.9) {
+        return "Leitura suspeita (sequência repetida gerada pela foto). Confira ou lance na aba Pesquisar aluno.";
+      }
+    }
+  }
+  return null;
+}
+
 // ── Achar o aluno ───────────────────────────────────────────────────────────
 export interface Inscrito {
   id: string;
