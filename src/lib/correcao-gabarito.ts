@@ -103,6 +103,39 @@ export function leituraSuspeita(respostas: Marca[]): string | null {
   return null;
 }
 
+/**
+ * Mescla leituras parciais de vários recortes sobrepostos de um cartão.
+ * Em sobreposição: votos iguais confirmam; voto único não nulo vence um `null`
+ * de borda; empate entre alternativas diferentes vai para `conflitos` para a
+ * equipe conferir.
+ */
+export function mesclarLeituras(
+  leituras: Record<number, Marca>[],
+  total?: number,
+): { respostas: Marca[]; conflitos: number[] } {
+  const maxQ = total ?? Math.max(0, ...leituras.flatMap((m) => Object.keys(m).map(Number).filter((k) => Number.isInteger(k) && k > 0 && k <= 300)));
+  const respostas: Marca[] = [];
+  const conflitos: number[] = [];
+
+  for (let q = 1; q <= maxQ; q++) {
+    const votos = new Map<Exclude<Marca, null>, number>();
+    for (const l of leituras) {
+      const m = l[q];
+      if (m) votos.set(m, (votos.get(m) ?? 0) + 1);
+    }
+    if (votos.size === 0) {
+      respostas.push(null);
+      continue;
+    }
+    const ordenados = [...votos.entries()].sort((a, b) => b[1] - a[1]);
+    if (ordenados.length > 1 && ordenados[0][1] === ordenados[1][1]) {
+      conflitos.push(q);
+    }
+    respostas.push(ordenados[0][0]);
+  }
+  return { respostas, conflitos };
+}
+
 // ── Achar o aluno ───────────────────────────────────────────────────────────
 export interface Inscrito {
   id: string;

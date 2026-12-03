@@ -2,7 +2,7 @@
  * Correção do simulado por foto: leitura → correção → achar o aluno.
  * `npx tsx scripts/test-correcao-gabarito.ts` — roda dentro de `npm test`.
  */
-import { marca, respostasDe, corrigir, acharAluno, semelhanca, Inscrito, linhaDoResultado, leituraSuspeita } from "../src/lib/correcao-gabarito";
+import { marca, respostasDe, corrigir, acharAluno, semelhanca, Inscrito, linhaDoResultado, leituraSuspeita, mesclarLeituras } from "../src/lib/correcao-gabarito";
 
 let falhas = 0;
 const eq = (n: string, a: unknown, b: unknown) => {
@@ -46,6 +46,13 @@ const real = respostasDe([
   "E","C","C","A","B","C","D","D","C","E",
 ]);
 eq("não acusa gabarito real variado", leituraSuspeita(real), null);
+
+const mesclado = mesclarLeituras([
+  { 1: "A", 2: null, 3: "C" },
+  { 2: "B", 3: "D", 4: "E" },
+], 4);
+eq("mescla recortes sobrepostos sem perder questão", mesclado.respostas, ["A", "B", "C", "E"]);
+eq("registra conflito quando dois recortes divergem", mesclado.conflitos, [3]);
 
 if (falhas) { console.error(`\n${falhas} falha(s)`); process.exit(1); }
 console.log("\ntudo ok");

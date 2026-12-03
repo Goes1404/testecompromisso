@@ -40,7 +40,7 @@ interface Cartao {
   alternativas: string[];
 }
 const CHAVE_CACHE = "dash_cache_correcao_simulado";
-const PARALELO = 3;
+const PARALELO = 2;
 
 async function reduzir(arquivo: File): Promise<string> {
   const url = URL.createObjectURL(arquivo);
@@ -48,12 +48,12 @@ async function reduzir(arquivo: File): Promise<string> {
     const img = await new Promise<HTMLImageElement>((ok, falha) => {
       const i = new Image(); i.onload = () => ok(i); i.onerror = () => falha(new Error("Foto inválida")); i.src = url;
     });
-    const max = 2000;
+    const max = 2600;
     const k = Math.min(1, max / Math.max(img.width, img.height));
     const c = document.createElement("canvas");
     c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
     c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-    return c.toDataURL("image/jpeg", 0.85);
+    return c.toDataURL("image/jpeg", 0.9);
   } finally {
     URL.revokeObjectURL(url);
   }
