@@ -478,7 +478,7 @@ export const CONCORDANCIA_GRADE_IA = 0.6;
  * - Marcação nítida na grade vale sozinha — é medida, não interpretada — desde que
  *   grade e IA concordem na folha como um todo (≥ 60% das questões marcadas).
  * - Marcação alta mas não nítida só passa se a IA disser a mesma letra.
- * - Dupla, branco, marcação fraca ou divergência → conferência na tela.
+ * - Branco limpo fica em branco (sem conferência); dupla, lápis fraco ou divergência → conferência.
  * - Se grade e IA concordam pouco na folha toda, a grade pode ter casado as linhas
  *   errado: então NENHUMA divergência passa sozinha.
  */
@@ -504,7 +504,12 @@ export function combinarGradeEIA(grade: ResultadoDaGrade, ia: MapaDeLeitura, tot
     const naIA = x ? ` (IA: ${nomeDaMarca(x.marca)})` : "";
     if (g.marca === "*") { marcar(q, "Duas ou mais marcadas"); continue; }
     if (g.marca === null) {
-      marcar(q, g.certeza === "alta" ? "Em branco" : `Em branco ou marcação muito fraca${naIA}`);
+      // Questão que o aluno não respondeu fica em branco, sem conferência (pedido da
+      // coordenação, 04/12). Só vai para conferência se há sinal de lápis fraco no
+      // quadrado, ou se a IA viu uma letra ali.
+      if (g.certeza === "baixa") { marcar(q, `Em branco ou marcação muito fraca${naIA}`); continue; }
+      if (x && x.marca !== null) { marcar(q, `Grade leu branco, IA leu ${nomeDaMarca(x.marca)}`); continue; }
+      aceitas++;
       continue;
     }
     if (g.certeza === "baixa") { marcar(q, `Marcação pouco nítida (${g.marca})${naIA}`); continue; }

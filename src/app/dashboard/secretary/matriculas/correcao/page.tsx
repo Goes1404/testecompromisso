@@ -678,7 +678,7 @@ export default function CorrecaoPorFotoPage() {
               className={`rounded-2xl border-2 border-dashed p-3 sm:p-4 space-y-3 transition-colors ${arrastando ? "border-orange-500 bg-orange-50 dark:bg-orange-500/10" : "border-slate-200 dark:border-slate-700"}`}
             >
               <div className="text-xs text-slate-500 space-y-1">
-                <p><b className="text-slate-700 dark:text-slate-200">Mande a pasta inteira</b> (ou arraste a pasta para cá): a plataforma corrige todos os cartões sozinha, 4 de cada vez. O que tiver dúvida (duas marcadas, em branco, lápis fraco, aluno não achado) fica separado em &ldquo;Com dúvida&rdquo;, com a foto do lado para conferir.</p>
+                <p><b className="text-slate-700 dark:text-slate-200">Mande a pasta inteira</b> (ou arraste a pasta para cá): a plataforma corrige todos os cartões sozinha, 4 de cada vez. Questão que o aluno deixou em branco fica em branco. O que tiver dúvida (duas marcadas, lápis fraco, aluno não achado) fica separado em &ldquo;Com dúvida&rdquo;, com a foto do lado para conferir.</p>
                 <p className="font-bold text-slate-600 dark:text-slate-300">Para a foto: folha inteira no quadro, as duas tabelas aparecendo de ponta a ponta, sem dedo nem sombra forte por cima. Torta ou de lado tudo bem.</p>
               </div>
               {revisarChave.length > 0 && <p className="text-xs font-bold text-amber-700">Confira as questões destacadas do gabarito primeiro.</p>}

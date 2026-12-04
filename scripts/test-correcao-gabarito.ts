@@ -109,7 +109,9 @@ eq("leituras que discordam muito: refazer a foto", muitoDiferente.refazer, true)
 const comDuvidas = [...verdade];
 comDuvidas[6] = "*"; comDuvidas[7] = null;
 const c3 = consolidar(mapa(comDuvidas), mapa(comDuvidas), 50);
-eq("dupla e branco sempre vão para conferência", [c3.revisar, c3.motivos[7], c3.motivos[8]], [[7, 8], "Duas ou mais marcadas", "Em branco"]);
+eq("dupla vai para conferência; branco lido igual nas duas fica em branco", [c3.revisar, c3.motivos[7], c3.respostas[7]], [[7], "Duas ou mais marcadas", null]);
+const brancoFraco = consolidar(mapa(comDuvidas), { ...mapa(comDuvidas), 8: { marca: null, certeza: "baixa" } }, 50);
+eq("branco com certeza baixa (lápis fraco?) vai para conferência", brancoFraco.revisar, [7, 8]);
 
 const baixa = mapa(verdade); baixa[12] = { marca: verdade[11], certeza: "baixa" };
 eq("certeza baixa em qualquer leitura vai para conferência", consolidar(mapa(verdade), baixa, 50).revisar, [12]);

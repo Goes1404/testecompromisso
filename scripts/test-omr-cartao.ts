@@ -149,7 +149,9 @@ function erradasCaladas(r: ResultadoDaGrade, verdade: (string | null)[]): number
   c = combinarGradeEIA(g10, {}, 10);
   ok(c.revisar.length === 0 && !c.refazer, "IA falhou: vale a grade nítida");
   c = combinarGradeEIA(grade([nit("A"), { m: "*", f: [0.9, 0.9, 0, 0, 0], c: "baixa" }, { m: null, f: [0, 0, 0, 0, 0] }, { m: "D", f: [0, 0, 0, 0.45, 0], c: "baixa" }]), ia("A*-D"), 4);
-  ok(c.revisar.join() === "2,3,4", "dupla, branco e fraca vão para conferência mesmo com a IA igual");
+  ok(c.revisar.join() === "2,4" && c.respostas[2] === null, "dupla e fraca vão para conferência; branco limpo fica em branco", c.revisar.join());
+  c = combinarGradeEIA(grade([nit("A"), { m: null, f: [0, 0, 0, 0, 0] }, { m: null, f: [0, 0, 0.14, 0, 0], c: "baixa" }]), ia("ACC"), 3);
+  ok(c.revisar.join() === "2,3", "branco com letra vista pela IA ou lápis fraco: conferir", c.revisar.join());
 
   // lerCartao com grade: só 2 chamadas à IA (cabeçalho + conferência)
   let chamadas = 0;
@@ -161,7 +163,7 @@ function erradasCaladas(r: ResultadoDaGrade, verdade: (string | null)[]): number
   const dataUrl = `data:image/jpeg;base64,${(await sharp(base).jpeg().toBuffer()).toString("base64")}`;
   const r = await lerCartao({ image: dataUrl, tipo: "aluno", total: 50 }, modelo);
   ok(r.metodo === "grade" && chamadas === 2, "lerCartao: grade fechou, IA só confere (2 chamadas)", `${r.metodo}, ${chamadas} chamadas`);
-  ok(r.revisar.join() === `7,12,${FRACA}`, "lerCartao: conferir só dupla, branco e fraca", r.revisar.join());
+  ok(r.revisar.join() === `7,${FRACA}` && r.respostas[11] === null, "lerCartao: conferir só dupla e fraca; branco (Q12) fica em branco", r.revisar.join());
   ok(r.nome === "Fulano de Tal" && r.inscricao === "12", "lerCartao: nome e inscrição vêm da IA");
 
   const falha: ModeloDeVisao = async () => { throw new Error("rede"); };

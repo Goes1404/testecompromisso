@@ -219,7 +219,8 @@ export function consolidar(a: MapaDeLeitura, b: MapaDeLeitura, total: number): C
     iguais++;
     respostas.push(x.marca);
     if (x.marca === "*") marcar(q, "Duas ou mais marcadas");
-    else if (x.marca === null) marcar(q, "Em branco");
+    // Branco nas duas leituras, com certeza: o aluno não respondeu — fica em branco.
+    else if (x.marca === null) { if (x.certeza === "baixa" || y.certeza === "baixa") marcar(q, "Em branco ou marcação fraca"); }
     else if (x.certeza === "baixa" || y.certeza === "baixa") marcar(q, `Marcação pouco nítida (${x.marca})`);
   }
   const concordancia = total ? iguais / total : 0;
