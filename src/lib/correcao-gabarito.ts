@@ -47,6 +47,7 @@ export function marca(v: unknown): Marca {
   return "*"; // duas ou mais alternativas -> anula a questão
 }
 
+
 /** Converte {"1":"A","2":"B"} ou ["A","B"] numa lista de Marcas do tamanho certo. */
 export function respostasDe(entrada: unknown, total?: number): Marca[] {
   let lista: Marca[] = [];
