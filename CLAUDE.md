@@ -683,6 +683,14 @@ Migration `20261116120000_matriculas_2027.sql`.
     (cabeçalho + conferência) e IA fora do ar não impede a leitura. Prova: `scripts/test-omr-cartao.ts`
     (no `npm test`: cartão desenhado no formato do simulado + 10 fotos pioradas; e as fotos reais da
     pasta de fixtures, se houver — a 1ª foto real deu 50/50 em todas as variações).
+    **Correção em lote (04/12):** "Enviar pasta de cartões" (`webkitdirectory`) ou arrastar a pasta
+    (lê subpastas) manda tudo de uma vez; só entram fotos (`arquivosDoLote()`: ignora lixo de pasta e
+    o que já está na tela por nome+tamanho), em ordem natural de nome. A tela lê **4 de cada vez**
+    (`PARALELO`), tenta de novo sozinha em falha de rede/5xx/429, mostra barra de progresso e separa
+    em pilhas **Com dúvida / Prontos / Com erro** (`situacaoDoCartao()`, `src/lib/lote-de-cartoes.ts`);
+    no fim do lote abre direto "Com dúvida". A foto fica **só na memória da aba** (nunca no
+    sessionStorage nem no servidor) e aparece ao lado das respostas para conferir; recarregar a página
+    perde as fotos (as leituras ficam). HEIC do iPhone recebe aviso para mandar em JPG.
 
 12. **Notas lançadas: link público e plataforma** (23/11, migration
     `20261123120000_simulado_resultados.sql`). O passo 3 da correção por foto ("Lançar notas",

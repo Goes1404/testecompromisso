@@ -6,6 +6,7 @@ import {
   marca, respostasDe, corrigir, acharAluno, semelhanca, Inscrito, linhaDoResultado, leituraSuspeita, mesclarLeituras,
   itensDaIA, mesclarRecortes, consolidar, MapaDeLeitura, Marca,
 } from "../src/lib/correcao-gabarito";
+import { ehFotoDeCartao, ehHeic, ordenarPorNome, arquivosDoLote, situacaoDoCartao } from "../src/lib/lote-de-cartoes";
 
 let falhas = 0;
 const eq = (n: string, a: unknown, b: unknown) => {
@@ -119,6 +120,24 @@ eq("questão vista só uma vez vai para conferência", c4.revisar, [49, 50]);
 eq("questão que nenhuma leitura viu fica em branco e para conferir", consolidar({}, {}, 2), {
   respostas: [null, null], revisar: [1, 2], motivos: { 1: "Não foi lida", 2: "Não foi lida" }, concordancia: 0, refazer: true,
 });
+
+// ── Lote (pasta com dezenas de fotos) ──
+eq("lote: só fotos, sem lixo de pasta", ["IMG_1.jpg", "a.JPEG", "b.png", "c.heic", ".DS_Store", "._IMG_1.jpg", "Thumbs.db", "notas.xlsx", "sem-extensao"].map((n) => ehFotoDeCartao(n)),
+  [true, true, true, true, false, false, false, false, false]);
+eq("lote: tipo image/* sem extensão conta", ehFotoDeCartao("foto", "image/jpeg"), true);
+eq("lote: HEIC é avisado", [ehHeic("x.HEIC"), ehHeic("x", "image/heif"), ehHeic("x.jpg", "image/jpeg")], [true, true, false]);
+eq("lote: ordem natural (2 antes de 10)", ordenarPorNome([{ name: "IMG_10.jpg" }, { name: "IMG_2.jpg" }, { name: "img_1.jpg" }]).map((f) => f.name), ["img_1.jpg", "IMG_2.jpg", "IMG_10.jpg"]);
+const lote = arquivosDoLote(
+  [{ name: "b.jpg", size: 5 }, { name: "a.jpg", size: 3 }, { name: "a.jpg", size: 3 }, { name: "x.txt", size: 1 }, { name: "c.jpg", size: 9 }],
+  [{ arquivo: "c.jpg", tamanho: 9 }],
+);
+eq("lote: mesma pasta duas vezes não duplica", [lote.novos.map((f) => f.name), lote.ignorados, lote.repetidos], [["a.jpg", "b.jpg"], 1, 2]);
+const base = { estado: "lido" as const, inscritoId: "1", confianca: "numero", suspeito: false, revisar: [] as number[] };
+eq("lote: pilhas", [
+  situacaoDoCartao(base, false), situacaoDoCartao({ ...base, revisar: [3] }, false), situacaoDoCartao({ ...base, inscritoId: null }, false),
+  situacaoDoCartao({ ...base, confianca: "parecido" }, false), situacaoDoCartao(base, true), situacaoDoCartao({ ...base, suspeito: true }, false),
+  situacaoDoCartao({ ...base, estado: "erro" }, false), situacaoDoCartao({ ...base, estado: "lendo" }, false),
+], ["pronto", "duvida", "duvida", "duvida", "duvida", "duvida", "erro", "lendo"]);
 
 if (falhas) { console.error(`\n${falhas} falha(s)`); process.exit(1); }
 console.log("\ntudo ok");
