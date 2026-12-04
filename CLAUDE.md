@@ -646,6 +646,28 @@ Migration `20261116120000_matriculas_2027.sql`.
     pede conferência; o mesmo aluno em dois cartões é marcado). Resultado em Excel. **Fotos não são
     guardadas** (menores); o trabalho fica na aba em `sessionStorage` `dash_cache_correcao_simulado`
     (o signOut apaga). Prova: `scripts/test-correcao-gabarito.ts`.
+    **Leitura por consenso e conferência obrigatória (04/12)** — as letras saíam "fora de ordem" e a
+    nota errada. Causas achadas: (1) os 4 recortes (0–58% / 42–100%) **cortavam a coluna do meio**
+    de todo cartão de 5 colunas (questões 21–30), e a IA lia meia coluna; (2) divergência entre
+    recortes ficava com o primeiro e o cartão **seguia liberado para lançar**; (3) dupla e branco
+    viravam nota sem ninguém olhar; (4) a resposta da IA não tinha formato garantido. Agora
+    (`src/lib/leitura-cartao.ts`, rota só chama `lerCartao()`):
+    - **Formato fixo**: cada leitura devolve só `{itens: [{questao, marcada, certeza}]}` por
+      *json_schema strict* (`marcada` ∈ A–E, BRANCO, DUPLA). Número repetido = certeza baixa.
+    - **Duas leituras independentes** da mesma foto: 6 recortes (`JANELAS`: 3 faixas verticais de
+      meia largura andando 1/4, cima e baixo — qualquer coluna de até 1/4 da folha cabe inteira) e a
+      folha inteira de 1 a N. `consolidar()` só deixa passar a questão em que as duas deram a MESMA
+      letra com certeza alta. Divergência, dupla, branco, certeza baixa ou lida uma vez só →
+      `revisar` (com o motivo). Concordância < 70% (`CONCORDANCIA_MINIMA`) → `refazer` (foto ruim).
+    - **A tela não lança cartão com `revisar` pendente**: as questões ficam destacadas em Respostas
+      (botão "Ok" confirma sem mudar; trocar a letra também confirma; "Conferi todas" libera tudo).
+      O **gabarito** lido por foto também: com pendência, o envio de cartões fica travado.
+    - O modelo é injetado (`ModeloDeVisao`) e pode ser trocado por `OPENAI_MODELO_CARTAO` (padrão gpt-4o).
+    Provas: `scripts/test-leitura-cartao.ts` (no `npm test`: gera a foto de um cartão torto/borrado,
+    passa pelo `sharp` de verdade e simula a IA errando — letra escorregando, recorte renumerando,
+    resposta quebrada; regra: **nenhuma letra errada passa sem ir para conferência**) e
+    `scripts/avaliar-cartoes-reais.ts` (fotos reais + IA real, `scripts/fixtures/cartoes/LEIA-ME.md`;
+    a pasta de fotos é **ignorada pelo git** — são dados de menores).
 
 12. **Notas lançadas: link público e plataforma** (23/11, migration
     `20261123120000_simulado_resultados.sql`). O passo 3 da correção por foto ("Lançar notas",

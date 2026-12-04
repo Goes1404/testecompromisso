@@ -38,6 +38,9 @@ interface Cartao {
   inscritoId: string | null;
   confianca: Achado["confianca"];
   alternativas: string[];
+  /** Questões (1..N) que a equipe precisa conferir antes de lançar (leitura duvidosa, dupla, branco). */
+  revisar?: number[];
+  motivos?: Record<number, string>;
 }
 const CHAVE_CACHE = "dash_cache_correcao_simulado";
 const PARALELO = 2;
@@ -65,7 +68,10 @@ async function ler(image: string, tipo: "gabarito" | "aluno", total?: number) {
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "Não deu para ler esta foto.");
-  return j as { nome: string | null; inscricao: string | null; respostas: Marca[]; legivel: boolean; observacao: string | null };
+  return j as {
+    nome: string | null; inscricao: string | null; respostas: Marca[]; legivel: boolean; observacao: string | null;
+    revisar?: number[]; motivos?: Record<number, string>; refazer?: boolean;
+  };
 }
 
 export default function CorrecaoPorFotoPage() {
@@ -76,6 +82,11 @@ export default function CorrecaoPorFotoPage() {
   const [inscritos, setInscritos] = useState<Inscrito[] | null>(null);
   const [chave, setChave] = useState<Marca[] | null>(null);
   const [lendoChave, setLendoChave] = useState(false);
+  // Questões do gabarito lido por foto que a equipe ainda não conferiu. Um
+  // gabarito errado estraga a nota de todo mundo: enquanto houver pendência,
+  // os cartões não podem ser enviados.
+  const [revisarChave, setRevisarChave] = useState<number[]>([]);
+  const [motivosChave, setMotivosChave] = useState<Record<number, string>>({});
   const [cartoes, setCartoes] = useState<Cartao[]>([]);
   const [aberto, setAberto] = useState<string | null>(null);
   const fila = useRef<{ id: string; file: File }[]>([]);
@@ -118,13 +129,15 @@ export default function CorrecaoPorFotoPage() {
       if (s) {
         const d = JSON.parse(s);
         if (Array.isArray(d.chave)) setChave(d.chave);
+        if (Array.isArray(d.revisarChave)) setRevisarChave(d.revisarChave);
+        if (d.motivosChave && typeof d.motivosChave === "object") setMotivosChave(d.motivosChave);
         if (Array.isArray(d.cartoes)) setCartoes(d.cartoes.map((c: Cartao) => (c.estado === "lendo" ? { ...c, estado: "erro", erro: "Leitura interrompida. Envie de novo." } : c)));
       }
     } catch { /* sem cache */ }
   }, []);
   useEffect(() => {
-    try { sessionStorage.setItem(CHAVE_CACHE, JSON.stringify({ chave, cartoes })); } catch { /* cheio */ }
-  }, [chave, cartoes]);
+    try { sessionStorage.setItem(CHAVE_CACHE, JSON.stringify({ chave, cartoes, revisarChave, motivosChave })); } catch { /* cheio */ }
+  }, [chave, cartoes, revisarChave, motivosChave]);
 
   useEffect(() => {
     if (!user || !podeGerir) return;
@@ -145,7 +158,14 @@ export default function CorrecaoPorFotoPage() {
     try {
       const r = await ler(await reduzir(f), "gabarito");
       setChave(r.respostas);
-      toast({ title: `Gabarito lido: ${r.respostas.length} questões`, description: "Confira as letras abaixo antes de enviar os cartões." });
+      setRevisarChave(r.revisar ?? []);
+      setMotivosChave(r.motivos ?? {});
+      toast({
+        title: `Gabarito lido: ${r.respostas.length} questões`,
+        description: r.revisar?.length
+          ? `${r.revisar.length} questão(ões) destacadas para conferir antes de enviar os cartões.`
+          : "Confira as letras abaixo antes de enviar os cartões.",
+      });
     } catch (e) {
       toast({ title: "Não deu para ler o gabarito", description: (e as Error).message, variant: "destructive" });
     } finally {
@@ -167,8 +187,10 @@ export default function CorrecaoPorFotoPage() {
           atualizar(item.id, {
             estado: "lido", nomeLido: r.nome, inscricaoLida: r.inscricao, respostas: r.respostas,
             inscritoId: achado.inscrito?.id ?? null, confianca: achado.confianca, alternativas: achado.alternativas.map((a) => a.id),
-            suspeito: !!avisoSuspeita,
-            erro: avisoSuspeita ?? (r.legivel ? undefined : (r.observacao || "Foto difícil de ler: confira as respostas.")),
+            revisar: r.revisar ?? [], motivos: r.motivos ?? {},
+            // Leituras que discordam demais = a foto inteira é suspeita (linhas trocadas).
+            suspeito: !!avisoSuspeita || !!r.refazer,
+            erro: avisoSuspeita ?? (r.refazer ? r.observacao ?? "Foto difícil de ler: tire outra ou lance à mão." : undefined),
           });
         } catch (e) {
           atualizar(item.id, { estado: "erro", erro: (e as Error).message });
@@ -207,12 +229,14 @@ export default function CorrecaoPorFotoPage() {
     total: linhas.length,
     lendo: linhas.filter((l) => l.c.estado === "lendo").length,
     erro: linhas.filter((l) => l.c.estado === "erro").length,
-    conferir: linhas.filter((l) => l.c.estado === "lido" && (!l.inscrito || l.c.confianca === "parecido" || l.c.suspeito || (repetidos.get(l.inscrito.id) ?? 0) > 1)).length,
+    conferir: linhas.filter((l) => l.c.estado === "lido" && (!l.inscrito || l.c.confianca === "parecido" || l.c.suspeito || (l.c.revisar?.length ?? 0) > 0 || (repetidos.get(l.inscrito.id) ?? 0) > 1)).length,
   }), [linhas, repetidos]);
 
-  // Prontos para lançar: lidos, com aluno escolhido, nome conferido, sem repetição e sem leitura suspeita.
+  // Prontos para lançar: lidos, com aluno escolhido, nome conferido, sem repetição, sem leitura
+  // suspeita e SEM questão pendente de conferência — uma letra duvidosa não vira nota calada.
   const prontos = useMemo<Pronto[]>(() => linhas
-    .filter((l) => l.c.estado === "lido" && l.inscrito && l.correcao && l.c.confianca !== "parecido" && !l.c.suspeito && (repetidos.get(l.inscrito.id) ?? 0) === 1)
+    .filter((l) => l.c.estado === "lido" && l.inscrito && l.correcao && l.c.confianca !== "parecido" && !l.c.suspeito
+      && !(l.c.revisar?.length) && (repetidos.get(l.inscrito.id) ?? 0) === 1)
     .map((l) => ({
       matricula_id: l.inscrito!.id, nome: l.inscrito!.nome, numero: l.inscrito!.protocolo.split("-").pop()!,
       respostas: l.c.respostas, acertos: l.correcao!.acertos, total: l.correcao!.total,
@@ -275,7 +299,7 @@ export default function CorrecaoPorFotoPage() {
       const existente = cs.find((c) => c.inscritoId === alunoManual.id);
       if (existente) {
         return cs.map((c) => (c.id === existente.id ? {
-          ...c, estado: "lido", erro: undefined, suspeito: false, respostas, confianca: "nome",
+          ...c, estado: "lido", erro: undefined, suspeito: false, respostas, confianca: "nome", revisar: [], motivos: {},
           arquivo: c.arquivo === "Lançamento manual" ? c.arquivo : `${c.arquivo} (editado)`,
         } : c));
       }
@@ -343,7 +367,21 @@ export default function CorrecaoPorFotoPage() {
         {chave && (
           <>
             <p className="text-xs text-slate-500">Confira cada letra com o gabarito impresso. Toque para corrigir. &quot;Anulada&quot; conta certo para todos.</p>
-            <GradeDeRespostas valores={chave} onChange={(i, m) => setChave((k) => k && k.map((x, j) => (j === i ? m : x)))} opcaoVazia="Anulada" />
+            {revisarChave.length > 0 && (
+              <AvisoDeConferencia
+                questoes={revisarChave}
+                texto="do gabarito estão destacadas: confira cada uma com o gabarito impresso. Os cartões só podem ser enviados depois."
+                motivos={motivosChave}
+                onLiberar={() => { setRevisarChave([]); setMotivosChave({}); }}
+                rotuloLiberar="Conferi o gabarito"
+              />
+            )}
+            <GradeDeRespostas valores={chave} revisar={revisarChave} motivos={motivosChave}
+              onChange={(i, m) => {
+                setChave((k) => k && k.map((x, j) => (j === i ? m : x)));
+                setRevisarChave((r) => r.filter((q) => q !== i + 1));
+              }}
+              onConferir={(i) => setRevisarChave((r) => r.filter((q) => q !== i + 1))} opcaoVazia="Anulada" />
           </>
         )}
       </section>
@@ -500,9 +538,10 @@ export default function CorrecaoPorFotoPage() {
         {abaCartoes === "foto" && (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <p className="text-xs text-slate-500">Envie fotos nítidas dos cartões. Se a leitura ficar estranha, corrija na aba &ldquo;Pesquisar aluno&rdquo;.</p>
-            <label className={`inline-flex items-center justify-center gap-2 h-11 w-full sm:w-auto shrink-0 px-4 rounded-xl text-white text-sm font-black ${chave && inscritos ? "bg-orange-500 hover:bg-orange-600 cursor-pointer" : "bg-slate-300 cursor-not-allowed"}`}>
-              <Camera className="h-4 w-4" /> Enviar fotos dos cartões
-              <input type="file" accept="image/*" multiple className="hidden" disabled={!chave || !inscritos}
+            <label className={`inline-flex items-center justify-center gap-2 h-11 w-full sm:w-auto shrink-0 px-4 rounded-xl text-white text-sm font-black ${chave && inscritos && !revisarChave.length ? "bg-orange-500 hover:bg-orange-600 cursor-pointer" : "bg-slate-300 cursor-not-allowed"}`}
+              title={revisarChave.length ? "Confira as questões destacadas do gabarito primeiro" : undefined}>
+              <Camera className="h-4 w-4" /> {revisarChave.length ? "Confira o gabarito primeiro" : "Enviar fotos dos cartões"}
+              <input type="file" accept="image/*" multiple className="hidden" disabled={!chave || !inscritos || revisarChave.length > 0}
                 onChange={(e) => { enviarCartoes(e.target.files); e.target.value = ""; }} />
             </label>
           </div>
@@ -532,7 +571,7 @@ export default function CorrecaoPorFotoPage() {
                     <span className="w-6 shrink-0 pt-0.5 sm:pt-0">
                       {c.estado === "lendo" ? <Loader2 className="h-5 w-5 animate-spin text-orange-500" />
                         : c.estado === "erro" ? <XCircle className="h-5 w-5 text-red-500" />
-                        : !inscrito || c.confianca === "parecido" || c.suspeito || repetido ? <AlertTriangle className="h-5 w-5 text-amber-500" />
+                        : !inscrito || c.confianca === "parecido" || c.suspeito || repetido || (c.revisar?.length ?? 0) > 0 ? <AlertTriangle className="h-5 w-5 text-amber-500" />
                         : <CheckCircle2 className="h-5 w-5 text-emerald-500" />}
                     </span>
                     <div className="min-w-0 flex-1">
@@ -572,6 +611,18 @@ export default function CorrecaoPorFotoPage() {
                           )}
                         </p>
                       )}
+                      {c.estado === "lido" && !c.suspeito && (c.revisar?.length ?? 0) > 0 && (
+                        <div className="mt-1.5">
+                          <AvisoDeConferencia
+                            questoes={c.revisar!}
+                            texto="para conferir na foto (destacadas em Respostas). O cartão só entra no lançamento depois."
+                            onAbrir={() => setAberto(c.id)}
+                            motivos={c.motivos}
+                            onLiberar={() => atualizar(c.id, { revisar: [], motivos: {} })}
+                            rotuloLiberar="Conferi todas"
+                          />
+                        </div>
+                      )}
                       {inscrito && correcao && lancadoDe.has(inscrito.id) && (
                         <p className="text-xs font-bold text-emerald-700 mt-0.5">
                           {lancadoDe.get(inscrito.id)!.acertos === correcao.acertos
@@ -596,8 +647,12 @@ export default function CorrecaoPorFotoPage() {
                   </div>
                 </div>
                 {aberto === c.id && chave && correcao && (
-                  <GradeDeRespostas valores={c.respostas} correcao={correcao}
-                    onChange={(i, m) => atualizar(c.id, { suspeito: false, erro: undefined, respostas: c.respostas.map((x, j) => (j === i ? m : x)) })} opcaoVazia="Branco" />
+                  <GradeDeRespostas valores={c.respostas} correcao={correcao} revisar={c.revisar} motivos={c.motivos}
+                    onChange={(i, m) => atualizar(c.id, {
+                      respostas: c.respostas.map((x, j) => (j === i ? m : x)),
+                      revisar: (c.revisar ?? []).filter((q) => q !== i + 1),
+                    })}
+                    onConferir={(i) => atualizar(c.id, { revisar: (c.revisar ?? []).filter((q) => q !== i + 1) })} opcaoVazia="Branco" />
                 )}
               </li>
             );
@@ -671,9 +726,37 @@ function GradeManualRapida({ chave, valores, onChange }: {
   );
 }
 
-function GradeDeRespostas({ valores, onChange, correcao, opcaoVazia }: {
-  valores: Marca[]; onChange: (i: number, m: Marca) => void; correcao?: Correcao; opcaoVazia: string;
+/** Faixa de "questões para conferir" (cartão ou gabarito). */
+function AvisoDeConferencia({ questoes, texto, onAbrir, onLiberar, rotuloLiberar, motivos }: {
+  questoes: number[]; texto: string; onAbrir?: () => void; onLiberar: () => void; rotuloLiberar: string;
+  motivos?: Record<number, string>;
 }) {
+  const lista = questoes.slice(0, 15).join(", ") + (questoes.length > 15 ? "…" : "");
+  return (
+    <div className="rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-200 break-words">
+      {questoes.length === 1 ? "A questão" : `${questoes.length} questões`} <span className="tabular-nums">({lista})</span> {texto}
+      <span className="inline-flex flex-wrap gap-x-3 gap-y-1 ml-1">
+        {onAbrir && <button type="button" onClick={onAbrir} className="underline underline-offset-2">Ver as questões</button>}
+        <button type="button" onClick={() => { if (confirm("Você conferiu na foto cada questão destacada?")) onLiberar(); }}
+          className="underline underline-offset-2 text-emerald-700 dark:text-emerald-400">{rotuloLiberar}</button>
+      </span>
+      {motivos && (
+        <ul className="mt-1.5 grid grid-cols-1 sm:grid-cols-2 gap-x-4 font-semibold text-amber-900/80 dark:text-amber-100/80">
+          {questoes.slice(0, 10).map((q) => <li key={q}>Q{q}: {motivos[q] ?? "conferir"}</li>)}
+          {questoes.length > 10 && <li>e mais {questoes.length - 10}…</li>}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function GradeDeRespostas({ valores, onChange, correcao, opcaoVazia, revisar, motivos, onConferir }: {
+  valores: Marca[]; onChange: (i: number, m: Marca) => void; correcao?: Correcao; opcaoVazia: string;
+  revisar?: number[]; motivos?: Record<number, string>;
+  /** Questão conferida sem mudar a letra (tira o destaque). */
+  onConferir?: (i: number) => void;
+}) {
+  const pendente = new Set(revisar ?? []);
   const cor = (i: number) => {
     const r = correcao?.porQuestao[i];
     return r === "certa" ? "border-emerald-300 bg-emerald-50 dark:bg-emerald-500/10" : r === "errada" ? "border-red-300 bg-red-50 dark:bg-red-500/10"
@@ -682,14 +765,19 @@ function GradeDeRespostas({ valores, onChange, correcao, opcaoVazia }: {
   return (
     <div className="grid grid-cols-4 min-[400px]:grid-cols-5 sm:grid-cols-10 gap-1.5">
       {valores.map((m, i) => (
-        <label key={i} className={`rounded-lg border px-1.5 py-1 text-center ${cor(i)}`}>
-          <span className="block text-[10px] font-bold text-slate-500">{i + 1}</span>
+        <label key={i} title={pendente.has(i + 1) ? motivos?.[i + 1] ?? "Conferir" : undefined}
+          className={`rounded-lg border px-1.5 py-1 text-center ${pendente.has(i + 1) ? "border-amber-500 ring-2 ring-amber-400 bg-amber-50 dark:bg-amber-500/15" : cor(i)}`}>
+          <span className={`block text-[10px] font-bold ${pendente.has(i + 1) ? "text-amber-700" : "text-slate-500"}`}>{i + 1}{pendente.has(i + 1) ? " ?" : ""}</span>
           <select value={m ?? ""} onChange={(e) => onChange(i, (e.target.value || null) as Marca)}
             className="w-full bg-transparent text-sm font-black text-center" aria-label={`Questão ${i + 1}`}>
             <option value="">{opcaoVazia === "Anulada" ? "Anul." : "—"}</option>
             {LETRAS.map((l) => <option key={l} value={l}>{l}</option>)}
             <option value="*">2+</option>
           </select>
+          {pendente.has(i + 1) && onConferir && (
+            <button type="button" onClick={(e) => { e.preventDefault(); onConferir(i); }}
+              className="mt-0.5 w-full rounded bg-amber-500 text-white text-[10px] font-black leading-5">Ok</button>
+          )}
         </label>
       ))}
     </div>

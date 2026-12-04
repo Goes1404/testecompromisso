@@ -103,35 +103,144 @@ export function leituraSuspeita(respostas: Marca[]): string | null {
   return null;
 }
 
+// ── Leitura da IA: formato fixo, duas leituras e consenso (04/12) ─────────
+//
+// A IA devolve SÓ {questao, marcada, certeza} por número (schema fixo). Quem
+// decide é o código: duas leituras independentes da mesma foto (folha inteira
+// e recortes ampliados) precisam concordar, com certeza alta, para a questão
+// passar sozinha. Divergência, duas marcadas, em branco, certeza baixa ou
+// número que faltou vão para `revisar` — e o cartão só é lançado depois que a
+// equipe confere. Errar para o lado da revisão é o que se quer: uma letra
+// errada que passa calada vira nota errada de aluno.
+
+export type Certeza = "alta" | "baixa";
+export interface LeituraDaQuestao { marca: Marca; certeza: Certeza }
+/** questão (1..N) → leitura. Questão ausente = a leitura não viu aquela linha. */
+export type MapaDeLeitura = Record<number, LeituraDaQuestao>;
+
+/** Valores que a IA pode devolver em `marcada` (schema fixo). */
+export const MARCADAS_DA_IA = ["A", "B", "C", "D", "E", "BRANCO", "DUPLA"] as const;
+
 /**
- * Mescla leituras parciais de vários recortes sobrepostos de um cartão.
- * Em sobreposição: votos iguais confirmam; voto único não nulo vence um `null`
- * de borda; empate entre alternativas diferentes vai para `conflitos` para a
- * equipe conferir.
+ * Lê `{itens: [{questao, marcada, certeza}]}`. Número fora de 1..300 é
+ * ignorado; número repetido na MESMA leitura (sinal de linha trocada) fica
+ * com certeza baixa — e com a letra da primeira vez, se as duas divergem.
  */
+export function itensDaIA(entrada: unknown): MapaDeLeitura {
+  const mapa: MapaDeLeitura = {};
+  const itens = (entrada && typeof entrada === "object" ? (entrada as { itens?: unknown }).itens : null);
+  if (!Array.isArray(itens)) return mapa;
+  for (const it of itens) {
+    if (!it || typeof it !== "object") continue;
+    const o = it as Record<string, unknown>;
+    const q = Number(o.questao ?? o.q);
+    if (!Number.isInteger(q) || q < 1 || q > 300) continue;
+    const bruto = String(o.marcada ?? "").trim().toUpperCase();
+    const m: Marca = bruto === "DUPLA" ? "*" : bruto === "BRANCO" ? null : marca(bruto);
+    const certeza: Certeza = o.certeza === "alta" ? "alta" : "baixa";
+    const ja = mapa[q];
+    if (ja) {
+      mapa[q] = { marca: ja.marca, certeza: "baixa" };
+      continue;
+    }
+    mapa[q] = { marca: m, certeza };
+  }
+  return mapa;
+}
+
+/**
+ * Junta as leituras dos recortes sobrepostos numa leitura só. Recortes que
+ * concordam confirmam (alta só se todos disseram alta); letra contra letra
+ * diferente, ou letra contra branco, fica com a mais votada e certeza baixa.
+ */
+export function mesclarRecortes(mapas: MapaDeLeitura[]): MapaDeLeitura {
+  const saida: MapaDeLeitura = {};
+  const numeros = new Set(mapas.flatMap((m) => Object.keys(m).map(Number)));
+  for (const q of numeros) {
+    const vistos = mapas.map((m) => m[q]).filter(Boolean) as LeituraDaQuestao[];
+    const votos = new Map<string, number>();
+    for (const v of vistos) votos.set(String(v.marca), (votos.get(String(v.marca)) ?? 0) + 1);
+    if (votos.size === 1) {
+      saida[q] = { marca: vistos[0].marca, certeza: vistos.every((v) => v.certeza === "alta") ? "alta" : "baixa" };
+      continue;
+    }
+    // Discordância: letra (ou dupla) vence branco; entre letras, a mais votada.
+    const candidatos = [...votos.entries()].filter(([k]) => k !== "null").sort((a, b) => b[1] - a[1]);
+    const escolhida = candidatos.length ? candidatos[0][0] : "null";
+    saida[q] = { marca: escolhida === "null" ? null : (escolhida as Marca), certeza: "baixa" };
+  }
+  return saida;
+}
+
+export interface Consenso {
+  /** Melhor palpite por questão (índice 0 = questão 1). */
+  respostas: Marca[];
+  /** Questões (1..N) que a equipe precisa conferir antes de lançar. */
+  revisar: number[];
+  /** Por que cada questão foi para revisão (questão → texto curto). */
+  motivos: Record<number, string>;
+  /** Fração das questões em que as duas leituras deram a mesma marca. */
+  concordancia: number;
+  /** Leituras discordam demais (foto torta/cortada, linhas trocadas): refazer a foto ou lançar à mão. */
+  refazer: boolean;
+}
+
+const nomeDaMarca = (m: Marca) => (m === null ? "branco" : m === "*" ? "duas marcadas" : m);
+
+/** Abaixo disto as duas leituras não estão vendo a mesma folha: o cartão inteiro vai para conferência. */
+export const CONCORDANCIA_MINIMA = 0.7;
+
+/**
+ * Consenso entre a leitura dos recortes (`a`, ampliada) e a da folha inteira
+ * (`b`). Só passa sozinha a questão em que as duas viram a MESMA letra A–E com
+ * certeza alta. O palpite, quando divergem, é o do recorte (mais ampliado).
+ */
+export function consolidar(a: MapaDeLeitura, b: MapaDeLeitura, total: number): Consenso {
+  const respostas: Marca[] = [];
+  const revisar: number[] = [];
+  const motivos: Record<number, string> = {};
+  let iguais = 0;
+  const marcar = (q: number, motivo: string) => { revisar.push(q); motivos[q] = motivo; };
+
+  for (let q = 1; q <= total; q++) {
+    const x = a[q], y = b[q];
+    if (!x && !y) { respostas.push(null); marcar(q, "Não foi lida"); continue; }
+    if (!x || !y) {
+      const so = (x ?? y)!;
+      respostas.push(so.marca);
+      marcar(q, `Lida só uma vez (${nomeDaMarca(so.marca)})`);
+      continue;
+    }
+    if (x.marca !== y.marca) {
+      respostas.push(x.marca);
+      marcar(q, `Leituras diferentes: ${nomeDaMarca(x.marca)} ou ${nomeDaMarca(y.marca)}`);
+      continue;
+    }
+    iguais++;
+    respostas.push(x.marca);
+    if (x.marca === "*") marcar(q, "Duas ou mais marcadas");
+    else if (x.marca === null) marcar(q, "Em branco");
+    else if (x.certeza === "baixa" || y.certeza === "baixa") marcar(q, `Marcação pouco nítida (${x.marca})`);
+  }
+  const concordancia = total ? iguais / total : 0;
+  return { respostas, revisar, motivos, concordancia, refazer: total > 0 && concordancia < CONCORDANCIA_MINIMA };
+}
+
+/** Compatibilidade: mescla mapas simples (questão → marca) como antes. */
 export function mesclarLeituras(
   leituras: Record<number, Marca>[],
   total?: number,
 ): { respostas: Marca[]; conflitos: number[] } {
-  const maxQ = total ?? Math.max(0, ...leituras.flatMap((m) => Object.keys(m).map(Number).filter((k) => Number.isInteger(k) && k > 0 && k <= 300)));
+  const mapas: MapaDeLeitura[] = leituras.map((l) =>
+    Object.fromEntries(Object.entries(l).map(([k, v]) => [Number(k), { marca: v, certeza: "alta" as Certeza }])));
+  const m = mesclarRecortes(mapas);
+  const maxQ = total ?? Math.max(0, ...Object.keys(m).map(Number));
   const respostas: Marca[] = [];
   const conflitos: number[] = [];
-
   for (let q = 1; q <= maxQ; q++) {
-    const votos = new Map<Exclude<Marca, null>, number>();
-    for (const l of leituras) {
-      const m = l[q];
-      if (m) votos.set(m, (votos.get(m) ?? 0) + 1);
-    }
-    if (votos.size === 0) {
-      respostas.push(null);
-      continue;
-    }
-    const ordenados = [...votos.entries()].sort((a, b) => b[1] - a[1]);
-    if (ordenados.length > 1 && ordenados[0][1] === ordenados[1][1]) {
-      conflitos.push(q);
-    }
-    respostas.push(ordenados[0][0]);
+    respostas.push(m[q]?.marca ?? null);
+    const vistos = leituras.map((l) => l[q]).filter((v) => v !== undefined && v !== null);
+    if (new Set(vistos).size > 1) conflitos.push(q);
   }
   return { respostas, conflitos };
 }
