@@ -12,9 +12,10 @@
  * tem como perceber isso; duas leituras feitas de jeitos diferentes quase nunca
  * escorregam igual.
  *
- * DESDE 04/12, a leitura principal é a GRADE (`omr-cartao.ts`): o código acha a
- * tabela na foto e mede quanto de cada quadrado está pintado. A IA vira conferência
- * (`combinarGradeEIA`) e continua lendo nome e inscrição. Só quando a grade não
+ * DESDE 04/12, a leitura é a GRADE (`omr-cartao.ts`): o código acha a tabela na foto
+ * e mede quanto de cada quadrado está pintado, e as letras saem só dela
+ * (`resultadoDaGrade`). A IA lê só nome e inscrição (no 1º lote real ela lia pior
+ * que a grade e enchia a conferência de questões certas). Só quando a grade não
  * fecha (foto cortada, borrada, cartão de outro formato) a leitura volta ao modo
  * antigo de duas leituras por IA.
  *
@@ -25,7 +26,7 @@
 import {
   Marca, MapaDeLeitura, Consenso, MARCADAS_DA_IA, itensDaIA, mesclarRecortes, consolidar, leituraSuspeita,
 } from "@/lib/correcao-gabarito";
-import { lerGradeDaFoto, combinarGradeEIA, type ResultadoDaGrade } from "@/lib/omr-cartao";
+import { lerGradeDaFoto, resultadoDaGrade, type ResultadoDaGrade } from "@/lib/omr-cartao";
 
 export type LeitorDeGrade = (foto: string, total?: number) => Promise<ResultadoDaGrade>;
 
@@ -196,7 +197,8 @@ export async function lerCartao(
     texto: `Esta é ${qual}.${tipo === "gabarito" ? " nome e inscricao = null." : ""}`,
     imagem: inteira, esquema: ESQUEMA_CABECALHO, maxTokens: 300,
   });
-  const folha = modelo({
+  // Com a grade fechada, as letras saem só dela: a IA lê apenas nome e nº.
+  const folha = comGrade ? Promise.resolve("{}") : modelo({
     sistema: SISTEMA_FOLHA, texto: `Esta é ${qual}.${ate}`, imagem: inteira, esquema: ESQUEMA_ITENS, maxTokens: 6000,
   });
   // Com a grade lida, a IA só confere (folha inteira). Sem ela, volta o modo de
@@ -217,7 +219,7 @@ export async function lerCartao(
 
   let consenso: Consenso;
   if (comGrade) {
-    consenso = combinarGradeEIA(grade!, leituraFolha, totalConhecido!);
+    consenso = resultadoDaGrade(grade!, totalConhecido!);
   } else {
     const leituraRecortes: MapaDeLeitura = mesclarRecortes(partesBrutas.map((p) => itensDaIA(json(p))));
     const nCab = typeof cab.total_questoes === "number" && cab.total_questoes > 0 && cab.total_questoes <= 200 ? Math.floor(cab.total_questoes) : undefined;
@@ -231,7 +233,7 @@ export async function lerCartao(
   const observacoes = [
     consenso.refazer
       ? comGrade
-        ? "A grade da foto e a leitura por IA discordam muito: confira as questões marcadas ou tire outra foto."
+        ? "Muitas marcações pouco nítidas nesta foto: confira o cartão ou tire outra foto."
         : "As duas leituras da foto discordam muito: tire outra foto (reta, inteira, com luz) ou lance à mão."
       : null,
     !comGrade && grade?.motivo ? `${grade.motivo} Lida só por IA: confira com atenção.` : null,

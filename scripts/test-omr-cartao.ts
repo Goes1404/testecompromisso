@@ -17,7 +17,7 @@
 import fs from "fs";
 import path from "path";
 import sharp from "sharp";
-import { lerGradeDaFoto, combinarGradeEIA, classificarLinha, type ResultadoDaGrade } from "../src/lib/omr-cartao";
+import { lerGradeDaFoto, combinarGradeEIA, resultadoDaGrade, classificarLinha, type ResultadoDaGrade } from "../src/lib/omr-cartao";
 import { lerCartao, type ModeloDeVisao } from "../src/lib/leitura-cartao";
 import type { MapaDeLeitura, Marca } from "../src/lib/correcao-gabarito";
 
@@ -162,13 +162,30 @@ function erradasCaladas(r: ResultadoDaGrade, verdade: (string | null)[]): number
   };
   const dataUrl = `data:image/jpeg;base64,${(await sharp(base).jpeg().toBuffer()).toString("base64")}`;
   const r = await lerCartao({ image: dataUrl, tipo: "aluno", total: 50 }, modelo);
-  ok(r.metodo === "grade" && chamadas === 2, "lerCartao: grade fechou, IA só confere (2 chamadas)", `${r.metodo}, ${chamadas} chamadas`);
+  ok(r.metodo === "grade" && chamadas === 1, "lerCartao: grade fechou, IA só lê o cabeçalho (1 chamada)", `${r.metodo}, ${chamadas} chamadas`);
   ok(r.revisar.join() === `7,${FRACA}` && r.respostas[11] === null, "lerCartao: conferir só dupla e fraca; branco (Q12) fica em branco", r.revisar.join());
   ok(r.nome === "Fulano de Tal" && r.inscricao === "12", "lerCartao: nome e inscrição vêm da IA");
 
   const falha: ModeloDeVisao = async () => { throw new Error("rede"); };
   const semIA = await lerCartao({ image: dataUrl, tipo: "aluno", total: 50 }, falha);
   ok(semIA.metodo === "grade" && semIA.respostas.filter((m, i) => m === RESP[i]).length >= 49, "lerCartao: IA fora do ar, a grade ainda lê");
+
+  // resultadoDaGrade: a grade decide sozinha
+  const rg = resultadoDaGrade(grade([nit("A"), meia("B"), { m: "*", f: [0.9, 0.9, 0, 0, 0], c: "baixa" }, { m: null, f: [0, 0, 0, 0, 0] },
+    { m: null, f: [0, 0, 0.14, 0, 0], c: "baixa" }, { m: "C", f: [0, 0, 0.45, 0, 0], c: "baixa" }, nit("E"), nit("D"), nit("C"), nit("B")]), 10);
+  ok(rg.revisar.join() === "3,5,6" && rg.respostas.slice(0, 4).join() === "A,B,*," && !rg.refazer,
+    "grade sozinha: conferir só dupla, branco com lápis fraco e marcação fraca", rg.revisar.join());
+  ok(resultadoDaGrade(grade([{ m: "*", f: [], c: "baixa" }, { m: "A", f: [], c: "baixa" }, nit("A"), nit("B")]), 4).refazer,
+    "mais de 30% da folha em conferência: foto ruim, conferir o cartão todo");
+
+  // IA lendo tudo errado (como no 1º lote real) não muda nada quando a grade fecha.
+  const iaRuim: ModeloDeVisao = async ({ esquema }) =>
+    esquema.nome === "cabecalho_cartao"
+      ? JSON.stringify({ nome: "Fulano de Tal", inscricao: "12", total_questoes: 50, legivel: false, observacao: null })
+      : JSON.stringify({ itens: RESP.map((_, i) => ({ questao: i + 1, marcada: "E", certeza: "alta" })) });
+  const r2 = await lerCartao({ image: dataUrl, tipo: "aluno", total: 50 }, iaRuim);
+  ok(r2.revisar.join() === `7,${FRACA}` && !r2.refazer && r2.respostas.filter((m, i) => m === RESP[i]).length === 50,
+    "IA lendo tudo errado: a grade decide, conferir só dupla e fraca", r2.revisar.join());
 
   // ── 4. Fotos reais (fora do git) ─────────────────────────────────────────
   const pasta = path.join(__dirname, "fixtures", "cartoes");
@@ -177,6 +194,10 @@ function erradasCaladas(r: ResultadoDaGrade, verdade: (string | null)[]): number
     const json = path.join(pasta, f.replace(/\.[^.]+$/, ".json"));
     if (!fs.existsSync(json)) continue;
     const verdade = (JSON.parse(fs.readFileSync(json, "utf8")).respostas as string).replace(/\s/g, "").split("").map((x) => (x === "-" ? null : x));
+    const real = await lerCartao({ image: `data:image/jpeg;base64,${fs.readFileSync(path.join(pasta, f)).toString("base64")}`, tipo: "aluno", total: verdade.length }, iaRuim);
+    const erradasReal = real.respostas.map((m, i) => (m !== verdade[i] && !real.revisar.includes(i + 1) ? i + 1 : 0)).filter(Boolean);
+    ok(real.metodo === "grade" && erradasReal.length === 0 && real.revisar.length <= 2, `foto real ${f} na tela: nota certa e quase nada para conferir (IA ruim)`,
+      `${real.revisar.length} para conferir, ${erradasReal.length} erradas`);
     // A foto como veio e a mesma foto piorada (torta, de ponta-cabeça, com sombra).
     for (const [como, foto] of await fotos(fs.readFileSync(path.join(pasta, f)))) {
       const g = await lerGradeDaFoto(foto, verdade.length);
