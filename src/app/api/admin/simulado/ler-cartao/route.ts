@@ -18,7 +18,7 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
 const SISTEMA =
   "Você lê fotos de cartões-resposta (folhas de gabarito) de um simulado escolar brasileiro. " +
-  "Responda SOMENTE com um objeto JSON, sem comentários. " +
+  "Responda SOMENTE com um objeto JSON, sem comentários nem texto fora dele. " +
   "Regras de leitura: cada questão é numerada; a alternativa marcada é a bolinha/quadrado preenchido, " +
   "riscado ou com X (letras A, B, C, D ou E). Questão sem nenhuma marcação = null. " +
   "Questão com duas ou mais alternativas marcadas = \"*\". Rasura apagada não conta como marcação. " +
@@ -78,6 +78,17 @@ export async function POST(req: Request) {
       dados = JSON.parse(r.choices[0]?.message?.content || "{}");
     } catch {
       return NextResponse.json({ error: "Não deu para ler este cartão. Tire outra foto, mais de perto e com luz." }, { status: 422 });
+    }
+    if (
+      dados.respostas === undefined ||
+      dados.respostas === null ||
+      (Array.isArray(dados.respostas) && dados.respostas.length === 0) ||
+      (typeof dados.respostas === "object" && Object.keys(dados.respostas).length === 0)
+    ) {
+      return NextResponse.json(
+        { error: "Não achei as respostas neste cartão. Tire outra foto, mais nítida e com luz." },
+        { status: 422 }
+      );
     }
     const n = total ?? (typeof dados.total_questoes === "number" ? dados.total_questoes : undefined);
     const respostas = respostasDe(dados.respostas, n && n > 0 && n <= 200 ? n : undefined);

@@ -35,10 +35,16 @@ export function marca(v: unknown): Marca {
   const s = String(v ?? "").trim().toUpperCase();
   if (!s || ["-", "NULL", "BRANCO", "NENHUMA"].includes(s)) return null;
   if (s === "*") return "*";
-  const letras = s.replace(/[\s,/;]+/g, "");
-  if (/^[A-E]$/.test(letras)) return letras as Marca;
-  if (/^[A-E]{2,5}$/.test(letras)) return "*"; // duas ou mais marcadas
-  return null;
+  // Tokens separados por espaço/pontuação; cada token que é exatamente uma
+  // letra A-E conta como uma alternativa assinalada. Assim tolera leituras
+  // ruidosas da IA como "A.", "(B)", "alternativa C", "Resposta: D",
+  // "1. A", "Q3: B", "E -" sem marcar palavras aleatórias. Uma letra =
+  // marcação da questão; duas ou mais = anula a questão (*).
+  const tokens = s.split(/[\s,;:./()\[\]\-]+/).filter((t) => t.length > 0);
+  const letras = tokens.filter((t) => /^[A-E]$/.test(t));
+  if (letras.length === 0) return null;
+  if (letras.length === 1) return letras[0] as Marca;
+  return "*"; // duas ou mais alternativas -> anula a questão
 }
 
 /** Converte {"1":"A","2":"B"} ou ["A","B"] numa lista de Marcas do tamanho certo. */
