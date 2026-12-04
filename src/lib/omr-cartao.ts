@@ -469,6 +469,37 @@ export function nitida(l: QuestaoLida): boolean {
   return ordem[0] >= 0.75 && ordem[1] <= 0.2;
 }
 
+/** Mais que isto da folha para conferir = foto ruim: o cartão inteiro vai para conferência. */
+export const LIMITE_DE_DUVIDAS = 0.3;
+
+/**
+ * Resultado final quando a grade fecha. A GRADE DECIDE SOZINHA (04/12, depois do
+ * 1º lote real): no cartão do simulado a IA lia pior que a grade e, conferindo,
+ * mandava dezenas de questões certas para conferência. A IA fica só para nome e nº.
+ *
+ * - letra com certeza alta (um quadrado pintado, os outros limpos) → vale;
+ * - branco limpo → fica em branco (pedido da coordenação);
+ * - duas marcadas, lápis fraco, rasura → conferência;
+ * - mais de 30% da folha em conferência → `refazer` (foto ruim: confira o cartão todo).
+ * A proteção contra linhas desencontradas é a própria grade: ela só fecha com o
+ * número exato de linhas do gabarito.
+ */
+export function resultadoDaGrade(grade: ResultadoDaGrade, total: number): Consenso {
+  const respostas: Marca[] = [];
+  const revisar: number[] = [];
+  const motivos: Record<number, string> = {};
+  const marcar = (q: number, motivo: string) => { revisar.push(q); motivos[q] = motivo; };
+  for (let q = 1; q <= total; q++) {
+    const g = grade.questoes[q];
+    if (!g) { respostas.push(null); marcar(q, "Não foi lida"); continue; }
+    respostas.push(g.marca);
+    if (g.marca === "*") marcar(q, "Duas ou mais marcadas");
+    else if (g.certeza === "baixa") marcar(q, g.marca === null ? "Em branco ou marcação muito fraca" : `Marcação pouco nítida (${g.marca})`);
+  }
+  const concordancia = total ? (total - revisar.length) / total : 0;
+  return { respostas, revisar, motivos, concordancia, refazer: total > 0 && revisar.length / total > LIMITE_DE_DUVIDAS };
+}
+
 /** Abaixo disto, a grade e a IA discordam demais: a grade pode ter sido achada errada. */
 export const CONCORDANCIA_GRADE_IA = 0.6;
 

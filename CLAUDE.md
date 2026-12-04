@@ -694,6 +694,13 @@ Migration `20261116120000_matriculas_2027.sql`.
     **Branco fica em branco (04/12, pedido da coordenação):** questão que o aluno não respondeu não
     vai mais para conferência — conta como branco (não acerta). Só confere se houver sinal de lápis
     fraco no quadrado (certeza baixa) ou se a IA viu uma letra onde a grade viu branco.
+    **A grade decide sozinha (04/12, 1º lote real):** a IA conferindo lia o cartão do simulado pior que
+    a grade e mandava ~35 questões certas por cartão para conferência ("grade e IA discordam muito").
+    Agora, com a grade fechada, as letras saem só dela (`resultadoDaGrade()`) e a IA lê só nome e nº
+    (1 chamada). Conferência só para dupla, marcação/branco pouco nítido; mais de 30% da folha em
+    conferência (`LIMITE_DE_DUVIDAS`) = foto ruim, cartão inteiro para conferir. `combinarGradeEIA()`
+    continua no código (testado) caso volte a ser preciso. ⚠️ Notas lançadas antes de 04/12 à noite
+    saíram da leitura só por IA (ex.: 11/50 num cartão de 31/50): **relançar**.
 
 12. **Notas lançadas: link público e plataforma** (23/11, migration
     `20261123120000_simulado_resultados.sql`). O passo 3 da correção por foto ("Lançar notas",
