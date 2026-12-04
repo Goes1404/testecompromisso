@@ -60,7 +60,7 @@ const tipos: Record<string, string> = { ".jpg": "jpeg", ".jpeg": "jpeg", ".png":
     caladas += semConferir.length; total += verdade.length; acertosIA += certasSozinhas; conferir += r.revisar.length;
     console.log(
       `${semConferir.length ? "FALHA" : "ok   "} ${f}: ${certasSozinhas}/${verdade.length} certas sem conferência · ` +
-      `${r.revisar.length} para conferir · concordância ${Math.round(r.concordancia * 100)}%` +
+      `${r.metodo === "grade" ? "grade" : "só IA"} · ${r.revisar.length} para conferir · concordância ${Math.round(r.concordancia * 100)}%` +
       `${r.refazer ? " · pediu outra foto" : ""} · ${((Date.now() - inicio) / 1000).toFixed(1)} s` +
       (semConferir.length ? `\n      ERRADAS CALADAS: ${semConferir.map((q) => `Q${q} lida ${r.respostas[q - 1] ?? "branco"}, era ${verdade[q - 1] ?? "branco"}`).join("; ")}` : ""),
     );

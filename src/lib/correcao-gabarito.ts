@@ -185,7 +185,7 @@ export interface Consenso {
   refazer: boolean;
 }
 
-const nomeDaMarca = (m: Marca) => (m === null ? "branco" : m === "*" ? "duas marcadas" : m);
+export const nomeDaMarca = (m: Marca) => (m === null ? "branco" : m === "*" ? "duas marcadas" : m);
 
 /** Abaixo disto as duas leituras não estão vendo a mesma folha: o cartão inteiro vai para conferência. */
 export const CONCORDANCIA_MINIMA = 0.7;

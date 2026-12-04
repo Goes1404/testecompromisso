@@ -668,6 +668,21 @@ Migration `20261116120000_matriculas_2027.sql`.
     resposta quebrada; regra: **nenhuma letra errada passa sem ir para conferência**) e
     `scripts/avaliar-cartoes-reais.ts` (fotos reais + IA real, `scripts/fixtures/cartoes/LEIA-ME.md`;
     a pasta de fotos é **ignorada pelo git** — são dados de menores).
+    **Leitura pela GRADE, IA só confere (04/12, depois da 1ª foto real)** — mesmo com consenso, a IA
+    errava o cartão real (tabela com quadrados e a letra impressa dentro; marcar = pintar o quadrado).
+    Agora quem lê é o código (`src/lib/omr-cartao.ts`, sem IA): binariza a foto, acha as linhas finas
+    da grade por Hough (endireita a foto antes por `inclinacaoDaFolha`; tenta 0°/180°/90°/270°),
+    agrupa 6 verticais igualmente espaçadas = uma tabela de 5 colunas, acha as horizontais de cada
+    tabela, e mede em cada quadrado a fração pintada **e** o contraste com o papel vizinho (sombra não
+    vira marcação). Numera tabela da esquerda → direita, linha de cima → baixo, e **só aceita se o nº
+    de linhas bater com o gabarito** (senão recusa e cai no modo antigo só por IA, com aviso). Foto de
+    ponta-cabeça é pega pelo alinhamento das tabelas (começam juntas no topo).
+    `combinarGradeEIA()`: marcação nítida na grade vale sozinha; não nítida só com a IA concordando;
+    dupla/branco/fraca/divergência → conferir; grade e IA concordando < 60% na folha → nenhuma
+    divergência passa (a grade pode ter casado as linhas errado). Com grade, só 2 chamadas à IA
+    (cabeçalho + conferência) e IA fora do ar não impede a leitura. Prova: `scripts/test-omr-cartao.ts`
+    (no `npm test`: cartão desenhado no formato do simulado + 10 fotos pioradas; e as fotos reais da
+    pasta de fixtures, se houver — a 1ª foto real deu 50/50 em todas as variações).
 
 12. **Notas lançadas: link público e plataforma** (23/11, migration
     `20261123120000_simulado_resultados.sql`). O passo 3 da correção por foto ("Lançar notas",

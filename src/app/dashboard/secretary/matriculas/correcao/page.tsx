@@ -537,7 +537,10 @@ export default function CorrecaoPorFotoPage() {
 
         {abaCartoes === "foto" && (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <p className="text-xs text-slate-500">Envie fotos nítidas dos cartões. Se a leitura ficar estranha, corrija na aba &ldquo;Pesquisar aluno&rdquo;.</p>
+            <div className="text-xs text-slate-500 space-y-1">
+              <p>A plataforma acha a tabela do cartão na foto e mede quais quadrados estão pintados. O que ficar em dúvida (duas marcadas, em branco, lápis fraco) aparece destacado para conferir.</p>
+              <p className="font-bold text-slate-600 dark:text-slate-300">Para a foto: folha inteira no quadro, as duas tabelas aparecendo de ponta a ponta, sem dedo nem sombra forte por cima. Torta ou de lado tudo bem.</p>
+            </div>
             <label className={`inline-flex items-center justify-center gap-2 h-11 w-full sm:w-auto shrink-0 px-4 rounded-xl text-white text-sm font-black ${chave && inscritos && !revisarChave.length ? "bg-orange-500 hover:bg-orange-600 cursor-pointer" : "bg-slate-300 cursor-not-allowed"}`}
               title={revisarChave.length ? "Confira as questões destacadas do gabarito primeiro" : undefined}>
               <Camera className="h-4 w-4" /> {revisarChave.length ? "Confira o gabarito primeiro" : "Enviar fotos dos cartões"}
