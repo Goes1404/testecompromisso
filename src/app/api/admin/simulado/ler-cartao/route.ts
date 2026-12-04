@@ -56,6 +56,7 @@ export async function POST(req: Request) {
       concordancia: Math.round(r.concordancia * 100) / 100,
       legivel: r.legivel,
       observacao: r.observacao,
+      metodo: r.metodo,
     });
   } catch (e) {
     return respostaFalhaIA("simulado-ler-cartao", e);

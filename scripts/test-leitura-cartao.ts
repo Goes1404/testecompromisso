@@ -175,11 +175,11 @@ const erradasCaladas = (respostas: Marca[], revisar: number[], verdade: Marca[])
   eq("duas leituras ruins: vira 'tire outra foto'", [pior.refazer, pior.legivel], [true, false]);
   eq("duas leituras ruins: nenhuma errada passa calada", erradasCaladas(pior.respostas, pior.revisar, VERDADE), []);
 
-  // 6) Aluno com dupla e branco: as duas vão para conferência, mesmo lidas igual.
+  // 6) Aluno com dupla e branco: a dupla vai para conferência; o branco fica em branco.
   const comDupla = [...VERDADE]; comDupla[4] = "*"; comDupla[9] = null;
   const fotoDupla = await fotoDoCartao(comDupla);
   const dup = await lerCartao({ image: fotoDupla, tipo: "aluno", total: 50 }, modeloSimulado(comDupla));
-  eq("dupla (Q5) e branco (Q10) vão para conferência", dup.revisar, [5, 10]);
+  eq("dupla (Q5) vai para conferência; branco (Q10) fica em branco", [dup.revisar, dup.respostas[9]], [[5], null]);
 
   // 7) Marcação fraca lida com certeza baixa.
   const fraca = await lerCartao({ image: foto, tipo: "aluno", total: 50 }, modeloSimulado(VERDADE, { recorteDuvida: [17] }));

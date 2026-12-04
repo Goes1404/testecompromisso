@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Camera, CheckCircle2, Download, Loader2, RotateCcw, Trash2, AlertTriangle, XCircle, ChevronDown, Search, PenLine, Save } from "lucide-react";
+import { ArrowLeft, Camera, CheckCircle2, Download, Loader2, RotateCcw, Trash2, AlertTriangle, XCircle, ChevronDown, Search, PenLine, Save, FolderOpen, ImageIcon } from "lucide-react";
 import { supabase } from "@/app/lib/supabase";
 import { useAuth } from "@/lib/AuthProvider";
 import { useToast } from "@/hooks/use-toast";
@@ -14,6 +14,7 @@ import {
   Marca, LETRAS, Inscrito, Achado, corrigir, acharAluno, linhaDoResultado, Correcao, respostasDe, leituraSuspeita,
 } from "@/lib/correcao-gabarito";
 import { LancarNotas, Lancado, Pronto } from "@/components/matricula/LancarNotas";
+import { arquivosDoLote, ehHeic, situacaoDoCartao, type Situacao } from "@/lib/lote-de-cartoes";
 
 /**
  * Correção do Simulado Pré-Etec por foto (admin/staff).
@@ -22,6 +23,10 @@ import { LancarNotas, Lancado, Pronto } from "@/components/matricula/LancarNotas
  *    o aluno entre os inscritos; 3) "Lançar notas" grava no banco e o aluno
  *    já vê no link `/resultado` e, se tem conta, na plataforma (23/11).
  *    O Excel continua saindo.
+ * Em lote (04/12): "Enviar pasta de cartões" (ou arrastar a pasta) manda dezenas de fotos;
+ * a tela lê 4 de cada vez e separa em pilhas (Com dúvida / Prontos / Com erro —
+ * `situacaoDoCartao()` em `lib/lote-de-cartoes.ts`). A foto fica na memória da aba
+ * para conferir ao lado das respostas e para tentar de novo.
  * As fotos não são guardadas. O trabalho fica na aba (sessionStorage com a
  * chave `dash_cache_…`, que o signOut apaga) para um recarregar não perder tudo.
  */
@@ -29,6 +34,8 @@ type Estado = "lendo" | "lido" | "erro";
 interface Cartao {
   id: string;
   arquivo: string;
+  /** Tamanho do arquivo: com o nome, evita ler duas vezes a mesma foto ao mandar a pasta de novo. */
+  tamanho?: number;
   estado: Estado;
   erro?: string;
   suspeito?: boolean;
@@ -43,7 +50,35 @@ interface Cartao {
   motivos?: Record<number, string>;
 }
 const CHAVE_CACHE = "dash_cache_correcao_simulado";
-const PARALELO = 2;
+// Fotos lidas ao mesmo tempo. Cada leitura leva ~5–10 s no servidor; com 4 de cada vez,
+// uma pasta de 90 cartões fica pronta em ~3 min.
+const PARALELO = 4;
+
+/** Lê todos os arquivos de uma pasta arrastada (e das subpastas). */
+async function arquivosArrastados(dt: DataTransfer): Promise<File[]> {
+  type Entrada = { isFile: boolean; isDirectory: boolean; file?: (ok: (f: File) => void, erro: (e: unknown) => void) => void;
+    createReader?: () => { readEntries: (ok: (es: Entrada[]) => void, erro: (e: unknown) => void) => void } };
+  const entradas = Array.from(dt.items ?? [])
+    .map((it) => (it as DataTransferItem & { webkitGetAsEntry?: () => Entrada | null }).webkitGetAsEntry?.() ?? null)
+    .filter(Boolean) as Entrada[];
+  if (!entradas.length) return Array.from(dt.files ?? []);
+  const saida: File[] = [];
+  const visitar = async (e: Entrada): Promise<void> => {
+    if (e.isFile && e.file) {
+      saida.push(await new Promise<File>((ok, erro) => e.file!(ok, erro)));
+    } else if (e.isDirectory && e.createReader) {
+      const leitor = e.createReader();
+      // readEntries devolve em pedaços (≈100 por vez): ler até vir vazio.
+      for (;;) {
+        const lote = await new Promise<Entrada[]>((ok, erro) => leitor.readEntries(ok, erro));
+        if (!lote.length) break;
+        for (const x of lote) await visitar(x);
+      }
+    }
+  };
+  for (const e of entradas) await visitar(e);
+  return saida;
+}
 
 async function reduzir(arquivo: File): Promise<string> {
   const url = URL.createObjectURL(arquivo);
@@ -63,9 +98,22 @@ async function reduzir(arquivo: File): Promise<string> {
 }
 
 async function ler(image: string, tipo: "gabarito" | "aluno", total?: number) {
-  const r = await fetch("/api/admin/simulado/ler-cartao", {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image, tipo, total }),
-  });
+  // Num lote grande, um tropeço passageiro (rede, servidor ocupado, limite da IA)
+  // não pode virar "erro": tenta mais duas vezes, esperando um pouco mais a cada vez.
+  let r: Response | null = null;
+  for (let tentativa = 0; tentativa < 3; tentativa++) {
+    if (tentativa) await new Promise((ok) => setTimeout(ok, 2000 * tentativa));
+    try {
+      r = await fetch("/api/admin/simulado/ler-cartao", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image, tipo, total }),
+      });
+    } catch {
+      r = null;
+      continue;
+    }
+    if (r.status !== 429 && r.status < 500) break;
+  }
+  if (!r) throw new Error("Sem conexão. Tente de novo.");
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "Não deu para ler esta foto.");
   return j as {
@@ -91,6 +139,13 @@ export default function CorrecaoPorFotoPage() {
   const [aberto, setAberto] = useState<string | null>(null);
   const fila = useRef<{ id: string; file: File }[]>([]);
   const ativos = useRef(0);
+  // As fotos ficam só na memória desta aba (nunca no sessionStorage nem no servidor):
+  // servem para tentar de novo e para a equipe olhar a foto na hora de conferir.
+  const arquivos = useRef(new Map<string, File>());
+  const [previas, setPrevias] = useState<Record<string, string>>({});
+  const [pilha, setPilha] = useState<"todos" | Situacao>("todos");
+  const [arrastando, setArrastando] = useState(false);
+  const loteTotal = useRef(0);
   const [lancados, setLancados] = useState<Lancado[]>([]);
   const [faltaMigration, setFaltaMigration] = useState(false);
   const [abaCartoes, setAbaCartoes] = useState<"foto" | "pesquisar">("foto");
@@ -193,7 +248,13 @@ export default function CorrecaoPorFotoPage() {
             erro: avisoSuspeita ?? (r.refazer ? r.observacao ?? "Foto difícil de ler: tire outra ou lance à mão." : undefined),
           });
         } catch (e) {
-          atualizar(item.id, { estado: "erro", erro: (e as Error).message });
+          const heic = ehHeic(item.file.name, item.file.type);
+          atualizar(item.id, {
+            estado: "erro",
+            erro: heic && /inválida/i.test((e as Error).message)
+              ? "Foto em HEIC (iPhone) não abre neste navegador. Mande em JPG: no iPhone, Ajustes › Câmera › Formatos › Mais Compatível."
+              : (e as Error).message,
+          });
         } finally {
           ativos.current--;
           proximo();
@@ -202,16 +263,63 @@ export default function CorrecaoPorFotoPage() {
     }
   }, [chave, inscritos]);
 
-  const enviarCartoes = (files: FileList | null) => {
+  const enviarCartoes = (files: FileList | File[] | null) => {
     if (!files?.length || !chave) return;
-    const novos: Cartao[] = Array.from(files).map((f, i) => ({
-      id: `${Date.now()}-${i}-${f.name}`, arquivo: f.name, estado: "lendo", nomeLido: null, inscricaoLida: null,
+    const { novos: lista, ignorados, repetidos } = arquivosDoLote(Array.from(files), cartoes);
+    if (!lista.length) {
+      toast({ title: "Nenhuma foto nova", description: repetidos ? `${repetidos} já estavam na lista.` : "A pasta não tem fotos (JPG, PNG ou WEBP)." });
+      return;
+    }
+    const agora = Date.now();
+    const novos: Cartao[] = lista.map((f, i) => ({
+      id: `${agora}-${i}-${f.name}`, arquivo: f.name, tamanho: f.size, estado: "lendo", nomeLido: null, inscricaoLida: null,
       respostas: [], inscritoId: null, confianca: "nenhum", alternativas: [],
     }));
+    // Primeiro na lista o que entrou por último; dentro do lote, na ordem das fotos.
     setCartoes((cs) => [...novos, ...cs]);
-    novos.forEach((c, i) => fila.current.push({ id: c.id, file: files[i] }));
+    novos.forEach((c, i) => { arquivos.current.set(c.id, lista[i]); fila.current.push({ id: c.id, file: lista[i] }); });
+    loteTotal.current += novos.length;
+    setPilha("todos");
+    if (lista.length > 1 || ignorados || repetidos) {
+      toast({
+        title: `Corrigindo ${lista.length} cartão(ões)`,
+        description: [ignorados ? `${ignorados} arquivo(s) que não são foto ficaram de fora.` : "", repetidos ? `${repetidos} já estavam na lista.` : "",
+          "Pode deixar a tela aberta: o que tiver dúvida fica separado em \"Com dúvida\"."].filter(Boolean).join(" "),
+      });
+    }
     proximo();
   };
+
+  const tentarDeNovo = () => {
+    const comArquivo = cartoes.filter((c) => c.estado === "erro" && arquivos.current.has(c.id));
+    if (!comArquivo.length) return;
+    setCartoes((cs) => cs.map((c) => (comArquivo.some((x) => x.id === c.id) ? { ...c, estado: "lendo", erro: undefined } : c)));
+    comArquivo.forEach((c) => fila.current.push({ id: c.id, file: arquivos.current.get(c.id)! }));
+    loteTotal.current += comArquivo.length;
+    proximo();
+  };
+
+  const tirarCartao = (id: string) => {
+    setCartoes((cs) => cs.filter((x) => x.id !== id));
+    arquivos.current.delete(id);
+    setPrevias((p) => { if (p[id]) URL.revokeObjectURL(p[id]); const { [id]: _, ...resto } = p; void _; return resto; });
+  };
+
+  const limparTudo = () => {
+    setCartoes([]); fila.current = []; arquivos.current.clear(); loteTotal.current = 0;
+    setPrevias((p) => { Object.values(p).forEach((u) => URL.revokeObjectURL(u)); return {}; });
+  };
+
+  // Foto do cartão para conferir: só existe enquanto a aba guarda o arquivo.
+  const abrirFoto = (id: string) => {
+    const f = arquivos.current.get(id);
+    if (!f || previas[id]) return;
+    setPrevias((p) => ({ ...p, [id]: URL.createObjectURL(f) }));
+  };
+  useEffect(() => { if (aberto) abrirFoto(aberto); }, [aberto]); // eslint-disable-line react-hooks/exhaustive-deps
+  const previasRef = useRef(previas);
+  previasRef.current = previas;
+  useEffect(() => () => { Object.values(previasRef.current).forEach((u) => URL.revokeObjectURL(u)); }, []);
 
   const linhas = useMemo(() => cartoes.map((c) => ({
     c,
@@ -225,12 +333,36 @@ export default function CorrecaoPorFotoPage() {
     return n;
   }, [linhas]);
 
-  const resumo = useMemo(() => ({
-    total: linhas.length,
-    lendo: linhas.filter((l) => l.c.estado === "lendo").length,
-    erro: linhas.filter((l) => l.c.estado === "erro").length,
-    conferir: linhas.filter((l) => l.c.estado === "lido" && (!l.inscrito || l.c.confianca === "parecido" || l.c.suspeito || (l.c.revisar?.length ?? 0) > 0 || (repetidos.get(l.inscrito.id) ?? 0) > 1)).length,
-  }), [linhas, repetidos]);
+  const situacaoDe = useCallback((l: (typeof linhas)[number]) =>
+    situacaoDoCartao(l.c, !!l.inscrito && (repetidos.get(l.inscrito.id) ?? 0) > 1), [repetidos]);
+  const resumo = useMemo(() => {
+    const n = { lendo: 0, erro: 0, duvida: 0, pronto: 0 };
+    for (const l of linhas) n[situacaoDe(l)]++;
+    return { total: linhas.length, lendo: n.lendo, erro: n.erro, conferir: n.duvida, pronto: n.pronto };
+  }, [linhas, situacaoDe]);
+  const linhasVisiveis = useMemo(() => (pilha === "todos" ? linhas : linhas.filter((l) => situacaoDe(l) === pilha)), [linhas, pilha, situacaoDe]);
+
+  // Fim do lote: diz o resultado e abre direto a pilha "Com dúvida", se houver.
+  const lendoAntes = useRef(0);
+  useEffect(() => {
+    if (lendoAntes.current > 0 && resumo.lendo === 0 && loteTotal.current > 0) {
+      toast({
+        title: `${loteTotal.current} cartão(ões) lidos`,
+        description: `${resumo.pronto} prontos para lançar · ${resumo.conferir} com dúvida${resumo.erro ? ` · ${resumo.erro} com erro` : ""}.`,
+      });
+      if (resumo.conferir) setPilha("duvida");
+      loteTotal.current = 0;
+    }
+    lendoAntes.current = resumo.lendo;
+  }, [resumo, toast]);
+
+  // Fechar a aba no meio do lote perde as leituras em andamento.
+  useEffect(() => {
+    if (!resumo.lendo) return;
+    const aviso = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", aviso);
+    return () => window.removeEventListener("beforeunload", aviso);
+  }, [resumo.lendo]);
 
   // Prontos para lançar: lidos, com aluno escolhido, nome conferido, sem repetição, sem leitura
   // suspeita e SEM questão pendente de conferência — uma letra duvidosa não vira nota calada.
@@ -394,7 +526,7 @@ export default function CorrecaoPorFotoPage() {
             <Button variant="outline" onClick={baixarExcel} disabled={!linhas.some((l) => l.correcao)} className="h-11 rounded-xl font-black text-xs sm:text-sm">
               <Download className="h-4 w-4 mr-1.5 shrink-0" /> Baixar Excel
             </Button>
-            <Button variant="outline" onClick={() => { if (confirm("Apagar todas as leituras desta tela?")) { setCartoes([]); fila.current = []; } }}
+            <Button variant="outline" onClick={() => { if (confirm("Apagar todas as leituras desta tela?")) limparTudo(); }}
               disabled={!cartoes.length} className="h-11 rounded-xl font-black text-xs sm:text-sm text-red-600">
               <Trash2 className="h-4 w-4 mr-1.5 shrink-0" /> Limpar
             </Button>
@@ -535,28 +667,81 @@ export default function CorrecaoPorFotoPage() {
           </div>
         )}
 
-        {abaCartoes === "foto" && (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <p className="text-xs text-slate-500">Envie fotos nítidas dos cartões. Se a leitura ficar estranha, corrija na aba &ldquo;Pesquisar aluno&rdquo;.</p>
-            <label className={`inline-flex items-center justify-center gap-2 h-11 w-full sm:w-auto shrink-0 px-4 rounded-xl text-white text-sm font-black ${chave && inscritos && !revisarChave.length ? "bg-orange-500 hover:bg-orange-600 cursor-pointer" : "bg-slate-300 cursor-not-allowed"}`}
-              title={revisarChave.length ? "Confira as questões destacadas do gabarito primeiro" : undefined}>
-              <Camera className="h-4 w-4" /> {revisarChave.length ? "Confira o gabarito primeiro" : "Enviar fotos dos cartões"}
-              <input type="file" accept="image/*" multiple className="hidden" disabled={!chave || !inscritos || revisarChave.length > 0}
-                onChange={(e) => { enviarCartoes(e.target.files); e.target.value = ""; }} />
-            </label>
+        {abaCartoes === "foto" && (() => {
+          const pode = !!chave && !!inscritos && !revisarChave.length;
+          const botao = (ativo: boolean) => `inline-flex items-center justify-center gap-2 h-11 w-full sm:w-auto shrink-0 px-4 rounded-xl text-sm font-black ${ativo ? "cursor-pointer" : "bg-slate-300 text-white cursor-not-allowed"}`;
+          return (
+            <div
+              onDragOver={(e) => { if (!pode) return; e.preventDefault(); setArrastando(true); }}
+              onDragLeave={() => setArrastando(false)}
+              onDrop={async (e) => { e.preventDefault(); setArrastando(false); if (pode) enviarCartoes(await arquivosArrastados(e.dataTransfer)); }}
+              className={`rounded-2xl border-2 border-dashed p-3 sm:p-4 space-y-3 transition-colors ${arrastando ? "border-orange-500 bg-orange-50 dark:bg-orange-500/10" : "border-slate-200 dark:border-slate-700"}`}
+            >
+              <div className="text-xs text-slate-500 space-y-1">
+                <p><b className="text-slate-700 dark:text-slate-200">Mande a pasta inteira</b> (ou arraste a pasta para cá): a plataforma corrige todos os cartões sozinha, 4 de cada vez. Questão que o aluno deixou em branco fica em branco. O que tiver dúvida (duas marcadas, lápis fraco, aluno não achado) fica separado em &ldquo;Com dúvida&rdquo;, com a foto do lado para conferir.</p>
+                <p className="font-bold text-slate-600 dark:text-slate-300">Para a foto: folha inteira no quadro, as duas tabelas aparecendo de ponta a ponta, sem dedo nem sombra forte por cima. Torta ou de lado tudo bem.</p>
+              </div>
+              {revisarChave.length > 0 && <p className="text-xs font-bold text-amber-700">Confira as questões destacadas do gabarito primeiro.</p>}
+              <div className="flex flex-col sm:flex-row gap-2">
+                <label className={`${botao(pode)} ${pode ? "bg-orange-500 hover:bg-orange-600 text-white" : ""}`}>
+                  <FolderOpen className="h-4 w-4" /> Enviar pasta de cartões
+                  <input type="file" multiple className="hidden" disabled={!pode}
+                    {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
+                    onChange={(e) => { enviarCartoes(e.target.files); e.target.value = ""; }} />
+                </label>
+                <label className={`${botao(pode)} ${pode ? "border border-orange-300 text-orange-700 hover:bg-orange-50" : ""}`}>
+                  <Camera className="h-4 w-4" /> Escolher fotos
+                  <input type="file" accept="image/*" multiple className="hidden" disabled={!pode}
+                    onChange={(e) => { enviarCartoes(e.target.files); e.target.value = ""; }} />
+                </label>
+              </div>
+            </div>
+          );
+        })()}
+
+        {resumo.total > 0 && (
+          <div className="space-y-2">
+            {resumo.lendo > 0 && (
+              <div>
+                <div className="flex justify-between text-xs font-bold text-slate-600 dark:text-slate-300">
+                  <span className="inline-flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin text-orange-500" /> Corrigindo… faltam {resumo.lendo}</span>
+                  <span className="tabular-nums">{resumo.total - resumo.lendo}/{resumo.total}</span>
+                </div>
+                <div className="mt-1 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div className="h-full bg-orange-500 transition-all" style={{ width: `${Math.round(((resumo.total - resumo.lendo) / resumo.total) * 100)}%` }} />
+                </div>
+              </div>
+            )}
+            <div className="flex flex-wrap gap-1.5">
+              {([
+                ["todos", `Todos (${resumo.total})`, "slate"],
+                ["duvida", `Com dúvida (${resumo.conferir})`, "amber"],
+                ["pronto", `Prontos (${resumo.pronto})`, "emerald"],
+                ["erro", `Com erro (${resumo.erro})`, "red"],
+                ...(resumo.lendo ? [["lendo", `Lendo (${resumo.lendo})`, "slate"]] : []),
+              ] as [typeof pilha, string, string][]).map(([k, rotulo, cor]) => (
+                <button key={k} type="button" onClick={() => setPilha(k)}
+                  className={`h-9 px-3 rounded-full text-xs font-black border transition-colors ${pilha === k
+                    ? cor === "amber" ? "bg-amber-500 border-amber-500 text-white" : cor === "emerald" ? "bg-emerald-600 border-emerald-600 text-white" : cor === "red" ? "bg-red-500 border-red-500 text-white" : "bg-slate-800 border-slate-800 text-white"
+                    : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"}`}>
+                  {rotulo}
+                </button>
+              ))}
+              {resumo.erro > 0 && cartoes.some((c) => c.estado === "erro" && arquivos.current.has(c.id)) && (
+                <button type="button" onClick={tentarDeNovo} className="h-9 px-3 rounded-full text-xs font-black border border-red-300 text-red-700 inline-flex items-center gap-1">
+                  <RotateCcw className="h-3.5 w-3.5" /> Tentar de novo os com erro
+                </button>
+              )}
+            </div>
+            {pilha === "duvida" && resumo.conferir > 0 && (
+              <p className="text-xs text-slate-500">Abra cada cartão em <b>Respostas</b>: a foto aparece ao lado e as questões duvidosas ficam destacadas. Confirmou, ele vai para &ldquo;Prontos&rdquo;.</p>
+            )}
+            {pilha !== "todos" && !linhasVisiveis.length && <p className="text-sm text-slate-500 py-2">Nada aqui.</p>}
           </div>
         )}
 
-        {resumo.total > 0 && (
-          <p className="text-sm font-bold text-slate-600 dark:text-slate-300">
-            {resumo.total} cartão(ões){resumo.lendo ? ` · lendo ${resumo.lendo}…` : ""}
-            {resumo.conferir ? <span className="text-amber-700"> · {resumo.conferir} para conferir</span> : ""}
-            {resumo.erro ? <span className="text-red-600"> · {resumo.erro} com erro</span> : ""}
-          </p>
-        )}
-
         <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-          {linhas.map(({ c, inscrito, correcao }) => {
+          {linhasVisiveis.map(({ c, inscrito, correcao }) => {
             const repetido = inscrito && (repetidos.get(inscrito.id) ?? 0) > 1;
             const termoCard = normalizarBusca(filtroCard[c.id]).trim();
             const baseOpcoes = [...c.alternativas.map((id) => porId.get(id)).filter(Boolean) as Inscrito[],
@@ -640,19 +825,32 @@ export default function CorrecaoPorFotoPage() {
                       </button>
                     )}
                     {c.estado === "erro" && (
-                      <button type="button" onClick={() => setCartoes((cs) => cs.filter((x) => x.id !== c.id))} className="h-9 px-3 rounded-lg border border-slate-200 text-xs font-bold inline-flex items-center gap-1">
-                        <RotateCcw className="h-3.5 w-3.5" /> Tirar (envie a foto de novo)
+                      <button type="button" onClick={() => tirarCartao(c.id)} className="h-9 px-3 rounded-lg border border-slate-200 text-xs font-bold inline-flex items-center gap-1">
+                        <Trash2 className="h-3.5 w-3.5" /> Tirar da lista
                       </button>
                     )}
                   </div>
                 </div>
                 {aberto === c.id && chave && correcao && (
-                  <GradeDeRespostas valores={c.respostas} correcao={correcao} revisar={c.revisar} motivos={c.motivos}
-                    onChange={(i, m) => atualizar(c.id, {
-                      respostas: c.respostas.map((x, j) => (j === i ? m : x)),
-                      revisar: (c.revisar ?? []).filter((q) => q !== i + 1),
-                    })}
-                    onConferir={(i) => atualizar(c.id, { revisar: (c.revisar ?? []).filter((q) => q !== i + 1) })} opcaoVazia="Branco" />
+                  <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-start">
+                    {previas[c.id] ? (
+                      <a href={previas[c.id]} target="_blank" rel="noreferrer" title="Abrir a foto em tamanho real"
+                        className="block rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-50 lg:sticky lg:top-20">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={previas[c.id]} alt={`Foto do cartão ${c.arquivo}`} className="w-full max-h-[70dvh] object-contain" />
+                      </a>
+                    ) : (
+                      <p className="text-xs text-slate-500 inline-flex items-center gap-1.5 rounded-xl border border-dashed border-slate-200 p-3">
+                        <ImageIcon className="h-4 w-4 shrink-0" /> A foto não fica guardada depois de recarregar a página. Confira no arquivo {c.arquivo}.
+                      </p>
+                    )}
+                    <GradeDeRespostas valores={c.respostas} correcao={correcao} revisar={c.revisar} motivos={c.motivos}
+                      onChange={(i, m) => atualizar(c.id, {
+                        respostas: c.respostas.map((x, j) => (j === i ? m : x)),
+                        revisar: (c.revisar ?? []).filter((q) => q !== i + 1),
+                      })}
+                      onConferir={(i) => atualizar(c.id, { revisar: (c.revisar ?? []).filter((q) => q !== i + 1) })} opcaoVazia="Branco" />
+                  </div>
                 )}
               </li>
             );

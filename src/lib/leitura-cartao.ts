@@ -12,12 +12,22 @@
  * tem como perceber isso; duas leituras feitas de jeitos diferentes quase nunca
  * escorregam igual.
  *
- * O cliente do modelo é injetado (`ModeloDeVisao`) para dar para testar o
- * caminho inteiro sem rede: scripts/test-leitura-cartao.ts.
+ * DESDE 04/12, a leitura principal é a GRADE (`omr-cartao.ts`): o código acha a
+ * tabela na foto e mede quanto de cada quadrado está pintado. A IA vira conferência
+ * (`combinarGradeEIA`) e continua lendo nome e inscrição. Só quando a grade não
+ * fecha (foto cortada, borrada, cartão de outro formato) a leitura volta ao modo
+ * antigo de duas leituras por IA.
+ *
+ * O cliente do modelo e o leitor da grade são injetados (`ModeloDeVisao`,
+ * `LeitorDeGrade`) para dar para testar o caminho inteiro sem rede:
+ * scripts/test-leitura-cartao.ts e scripts/test-omr-cartao.ts.
  */
 import {
   Marca, MapaDeLeitura, Consenso, MARCADAS_DA_IA, itensDaIA, mesclarRecortes, consolidar, leituraSuspeita,
 } from "@/lib/correcao-gabarito";
+import { lerGradeDaFoto, combinarGradeEIA, type ResultadoDaGrade } from "@/lib/omr-cartao";
+
+export type LeitorDeGrade = (foto: string, total?: number) => Promise<ResultadoDaGrade>;
 
 export type TipoDeCartao = "gabarito" | "aluno";
 
@@ -31,6 +41,8 @@ export type ModeloDeVisao = (pedido: {
 }) => Promise<string>;
 
 export interface ResultadoDaLeitura extends Consenso {
+  /** "grade" = medida na tabela (IA só conferiu); "ia" = duas leituras por IA. */
+  metodo: "grade" | "ia";
   nome: string | null;
   inscricao: string | null;
   legivel: boolean;
@@ -82,6 +94,7 @@ const REGRAS_DE_MARCACAO =
   "Para cada questão devolva {questao, marcada, certeza}. " +
   "\"questao\" é o NÚMERO IMPRESSO ao lado da linha — nunca conte linhas nem renumere. " +
   "\"marcada\": a letra (A, B, C, D ou E) cuja bolinha/quadrado está preenchida, riscada ou com X; " +
+  "se cada alternativa é um quadrado com a letra impressa dentro, a marcada é o quadrado PINTADO (escuro, letra coberta) — não os que mostram a letra. " +
   "\"BRANCO\" se nenhuma está marcada; \"DUPLA\" se duas ou mais estão marcadas. Rasura bem apagada não conta. " +
   "\"certeza\": \"alta\" só se a marcação está nítida e você tem certeza de que ela está NA LINHA daquele número; " +
   "\"baixa\" se está fraca, borrada, entre duas bolinhas, ou se a linha pode ser a de cima/de baixo. " +
@@ -165,11 +178,18 @@ const texto = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slic
 export async function lerCartao(
   entrada: { image: string; tipo: TipoDeCartao; total?: number },
   modelo: ModeloDeVisao,
+  leitorDeGrade: LeitorDeGrade = lerGradeDaFoto,
 ): Promise<ResultadoDaLeitura> {
   const { image, tipo } = entrada;
+  // A grade primeiro: é rápida (~0,3 s) e decide quantas chamadas à IA são precisas.
+  let grade: ResultadoDaGrade | null = null;
+  try { grade = await leitorDeGrade(image, entrada.total); } catch { grade = null; }
+  const comGrade = !!grade?.ok;
+
   const { inteira, recortes } = await prepararImagens(image);
   const qual = tipo === "gabarito" ? "a folha do GABARITO OFICIAL" : "o cartão-resposta de um ALUNO";
-  const ate = entrada.total ? ` A prova tem ${entrada.total} questões (1 a ${entrada.total}).` : "";
+  const totalConhecido = entrada.total ?? (comGrade ? Object.keys(grade!.questoes).length : undefined);
+  const ate = totalConhecido ? ` A prova tem ${totalConhecido} questões (1 a ${totalConhecido}).` : "";
 
   const cabecalho = modelo({
     sistema: SISTEMA_CABECALHO,
@@ -179,9 +199,9 @@ export async function lerCartao(
   const folha = modelo({
     sistema: SISTEMA_FOLHA, texto: `Esta é ${qual}.${ate}`, imagem: inteira, esquema: ESQUEMA_ITENS, maxTokens: 6000,
   });
-  // Sem recortes (foto pequena demais para recortar): a segunda leitura é a
-  // folha inteira de novo, sem o tratamento — ainda é uma leitura independente.
-  const partes = recortes.length
+  // Com a grade lida, a IA só confere (folha inteira). Sem ela, volta o modo de
+  // duas leituras: recortes + folha (ou a foto crua de novo, se não deu para recortar).
+  const partes = comGrade ? [] : recortes.length
     ? recortes.map((r) => modelo({
         sistema: SISTEMA_RECORTE,
         texto: `Recorte ${r.rotulo} de ${qual}.${ate} Leia só as linhas inteiras deste recorte.`,
@@ -189,20 +209,32 @@ export async function lerCartao(
       }))
     : [modelo({ sistema: SISTEMA_FOLHA, texto: `Esta é ${qual}.${ate}`, imagem: image, esquema: ESQUEMA_ITENS, maxTokens: 6000 })];
 
-  const [cabBruto, folhaBruta, ...partesBrutas] = await Promise.all([cabecalho, folha, ...partes]);
+  // Uma chamada que falha não derruba a leitura: com a grade, a IA é só conferência.
+  const seguro = (p: Promise<string>) => (comGrade ? p.catch(() => "{}") : p);
+  const [cabBruto, folhaBruta, ...partesBrutas] = await Promise.all([seguro(cabecalho), seguro(folha), ...partes]);
   const cab = json(cabBruto) as Record<string, unknown>;
   const leituraFolha: MapaDeLeitura = itensDaIA(json(folhaBruta));
-  const leituraRecortes: MapaDeLeitura = mesclarRecortes(partesBrutas.map((p) => itensDaIA(json(p))));
 
-  const nCab = typeof cab.total_questoes === "number" && cab.total_questoes > 0 && cab.total_questoes <= 200 ? Math.floor(cab.total_questoes) : undefined;
-  const maiorLido = Math.max(0, ...Object.keys(leituraFolha).map(Number), ...Object.keys(leituraRecortes).map(Number));
-  const total = entrada.total ?? nCab ?? Math.min(200, maiorLido);
+  let consenso: Consenso;
+  if (comGrade) {
+    consenso = combinarGradeEIA(grade!, leituraFolha, totalConhecido!);
+  } else {
+    const leituraRecortes: MapaDeLeitura = mesclarRecortes(partesBrutas.map((p) => itensDaIA(json(p))));
+    const nCab = typeof cab.total_questoes === "number" && cab.total_questoes > 0 && cab.total_questoes <= 200 ? Math.floor(cab.total_questoes) : undefined;
+    const maiorLido = Math.max(0, ...Object.keys(leituraFolha).map(Number), ...Object.keys(leituraRecortes).map(Number));
+    const total = entrada.total ?? nCab ?? Math.min(200, maiorLido);
+    consenso = consolidar(leituraRecortes, leituraFolha, total);
+  }
 
-  const consenso = consolidar(leituraRecortes, leituraFolha, total);
   const nenhumaMarcada = consenso.respostas.every((m: Marca) => m === null);
   const suspeita = leituraSuspeita(consenso.respostas);
   const observacoes = [
-    consenso.refazer ? "As duas leituras da foto discordam muito: tire outra foto (reta, inteira, com luz) ou lance à mão." : null,
+    consenso.refazer
+      ? comGrade
+        ? "A grade da foto e a leitura por IA discordam muito: confira as questões marcadas ou tire outra foto."
+        : "As duas leituras da foto discordam muito: tire outra foto (reta, inteira, com luz) ou lance à mão."
+      : null,
+    !comGrade && grade?.motivo ? `${grade.motivo} Lida só por IA: confira com atenção.` : null,
     suspeita,
     nenhumaMarcada ? "Nenhuma marcação visível nesta foto." : null,
     consenso.revisar.length && !consenso.refazer ? `${consenso.revisar.length} questão(ões) para conferir.` : null,
@@ -211,10 +243,12 @@ export async function lerCartao(
 
   return {
     ...consenso,
+    metodo: comGrade ? "grade" : "ia",
     nome: tipo === "gabarito" ? null : texto(cab.nome),
     inscricao: tipo === "gabarito" ? null : texto(cab.inscricao),
-    legivel: cab.legivel !== false && !consenso.refazer && !suspeita && !nenhumaMarcada,
-    observacao: observacoes.length ? observacoes.join(" ").slice(0, 260) : null,
+    // Com a grade fechada, "ilegível" segundo a IA não derruba a leitura medida.
+    legivel: (comGrade || cab.legivel !== false) && !consenso.refazer && !suspeita && !nenhumaMarcada,
+    observacao: observacoes.length ? observacoes.join(" ").slice(0, 300) : null,
   };
 }
 
