@@ -2,7 +2,10 @@
  * Correção do simulado por foto: leitura → correção → achar o aluno.
  * `npx tsx scripts/test-correcao-gabarito.ts` — roda dentro de `npm test`.
  */
-import { marca, respostasDe, corrigir, acharAluno, semelhanca, Inscrito, linhaDoResultado, leituraSuspeita, mesclarLeituras } from "../src/lib/correcao-gabarito";
+import {
+  marca, respostasDe, corrigir, acharAluno, semelhanca, Inscrito, linhaDoResultado, leituraSuspeita, mesclarLeituras,
+  itensDaIA, mesclarRecortes, consolidar, MapaDeLeitura, Marca,
+} from "../src/lib/correcao-gabarito";
 
 let falhas = 0;
 const eq = (n: string, a: unknown, b: unknown) => {
@@ -53,6 +56,69 @@ const mesclado = mesclarLeituras([
 ], 4);
 eq("mescla recortes sobrepostos sem perder questão", mesclado.respostas, ["A", "B", "C", "E"]);
 eq("registra conflito quando dois recortes divergem", mesclado.conflitos, [3]);
+
+// ── Leitura em formato fixo + consenso (04/12) ─────────────────────────────
+const lido = itensDaIA({ itens: [
+  { questao: 1, marcada: "A", certeza: "alta" },
+  { questao: 2, marcada: "BRANCO", certeza: "alta" },
+  { questao: 3, marcada: "DUPLA", certeza: "alta" },
+  { questao: 4, marcada: "c", certeza: "baixa" },
+  { questao: 5, marcada: "B", certeza: "alta" },
+  { questao: 5, marcada: "D", certeza: "alta" }, // número repetido = linha trocada
+  { questao: 999, marcada: "A", certeza: "alta" },
+  { questao: "x", marcada: "A", certeza: "alta" },
+] });
+eq("formato fixo: letra, branco, dupla, certeza", [lido[1], lido[2], lido[3], lido[4]], [
+  { marca: "A", certeza: "alta" }, { marca: null, certeza: "alta" }, { marca: "*", certeza: "alta" }, { marca: "C", certeza: "baixa" },
+]);
+eq("número repetido na mesma leitura vira certeza baixa", lido[5], { marca: "B", certeza: "baixa" });
+eq("número fora da folha é ignorado", Object.keys(lido).map(Number), [1, 2, 3, 4, 5]);
+eq("lixo da IA não quebra", itensDaIA("oi"), {});
+
+const alta = (m: Marca) => ({ marca: m, certeza: "alta" as const });
+const rec = mesclarRecortes([
+  { 1: alta("A"), 2: alta("B"), 3: alta("C") },
+  { 2: alta("B"), 3: alta("D"), 4: alta(null) },
+  { 4: alta("E") },
+]);
+eq("recortes: concordam = alta; divergem = baixa; letra vence branco", [rec[1], rec[2], rec[3], rec[4]], [
+  alta("A"), alta("B"), { marca: "C", certeza: "baixa" }, { marca: "E", certeza: "baixa" },
+]);
+
+const mapa = (letras: Marca[], certeza: "alta" | "baixa" = "alta"): MapaDeLeitura =>
+  Object.fromEntries(letras.map((m, i) => [i + 1, { marca: m, certeza }]));
+const verdade = real.slice(0, 50);
+
+const ok1 = consolidar(mapa(verdade), mapa(verdade), 50);
+eq("duas leituras iguais e nítidas: nada para conferir", [ok1.revisar, ok1.refazer, ok1.concordancia], [[], false, 1]);
+eq("respostas saem na ordem das questões", ok1.respostas, verdade);
+
+// O defeito que estragava a nota: na folha inteira as letras "escorregam" uma
+// questão a partir da 31 (linha pulada). Os recortes leram certo.
+const escorregada = [...verdade.slice(0, 30), ...verdade.slice(31), null];
+const c2 = consolidar(mapa(verdade), mapa(escorregada), 50);
+const escorregouDiferente = verdade.map((v, i) => (v !== escorregada[i] ? i + 1 : 0)).filter(Boolean);
+eq("letra escorregada: toda questão em que mudou vai para conferência", escorregouDiferente.every((q) => c2.revisar.includes(q)), true);
+eq("letra escorregada: o palpite é o do recorte (ampliado)", c2.respostas.slice(30), verdade.slice(30));
+eq("nenhuma questão escorregada passa calada", c2.respostas.every((m, i) => m === verdade[i] || c2.revisar.includes(i + 1)), true);
+
+const muitoDiferente = consolidar(mapa(verdade), mapa([...verdade.slice(10), ...verdade.slice(0, 10)]), 50);
+eq("leituras que discordam muito: refazer a foto", muitoDiferente.refazer, true);
+
+const comDuvidas = [...verdade];
+comDuvidas[6] = "*"; comDuvidas[7] = null;
+const c3 = consolidar(mapa(comDuvidas), mapa(comDuvidas), 50);
+eq("dupla e branco sempre vão para conferência", [c3.revisar, c3.motivos[7], c3.motivos[8]], [[7, 8], "Duas ou mais marcadas", "Em branco"]);
+
+const baixa = mapa(verdade); baixa[12] = { marca: verdade[11], certeza: "baixa" };
+eq("certeza baixa em qualquer leitura vai para conferência", consolidar(mapa(verdade), baixa, 50).revisar, [12]);
+
+const faltando = mapa(verdade); delete faltando[49]; delete faltando[50];
+const c4 = consolidar(mapa(verdade), faltando, 50);
+eq("questão vista só uma vez vai para conferência", c4.revisar, [49, 50]);
+eq("questão que nenhuma leitura viu fica em branco e para conferir", consolidar({}, {}, 2), {
+  respostas: [null, null], revisar: [1, 2], motivos: { 1: "Não foi lida", 2: "Não foi lida" }, concordancia: 0, refazer: true,
+});
 
 if (falhas) { console.error(`\n${falhas} falha(s)`); process.exit(1); }
 console.log("\ntudo ok");
