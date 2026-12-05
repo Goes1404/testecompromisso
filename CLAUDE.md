@@ -688,9 +688,15 @@ Migration `20261116120000_matriculas_2027.sql`.
     o que já está na tela por nome+tamanho), em ordem natural de nome. A tela lê **4 de cada vez**
     (`PARALELO`), tenta de novo sozinha em falha de rede/5xx/429, mostra barra de progresso e separa
     em pilhas **Com dúvida / Prontos / Com erro** (`situacaoDoCartao()`, `src/lib/lote-de-cartoes.ts`);
-    no fim do lote abre direto "Com dúvida". A foto fica **só na memória da aba** (nunca no
-    sessionStorage nem no servidor) e aparece ao lado das respostas para conferir; recarregar a página
-    perde as fotos (as leituras ficam). HEIC do iPhone recebe aviso para mandar em JPG.
+    no fim do lote abre direto "Com dúvida". A foto nunca vai para o servidor.
+    **Pendências salvas (05/12):** o trabalho fica em `localStorage` (`dash_cache_correcao_simulado`,
+    apagado no logout) e a foto **só dos cartões para analisar** (dúvida/erro) fica no IndexedDB deste
+    aparelho (`src/lib/fotos-da-correcao.ts`), para conferir tudo no fim mesmo depois de recarregar. Apaga
+    sozinha quando o cartão deixa de ser pendência, sai da lista, no "Limpar" e no logout. "Baixar lista
+    para analisar" gera o Excel das pendências. As fotos são abertas **uma de cada vez**
+    (`createImageBitmap`) e a fila usa a cópia reduzida em memória — o `<img>` por URL e o arquivo do
+    seletor do celular davam dezenas de "Foto inválida". "Ver foto" abre a cópia em tela cheia. HEIC do
+    iPhone recebe aviso para mandar em JPG.
     **Branco fica em branco (04/12, pedido da coordenação):** questão que o aluno não respondeu não
     vai mais para conferência — conta como branco (não acerta). Só confere se houver sinal de lápis
     fraco no quadrado (certeza baixa) ou se a IA viu uma letra onde a grade viu branco.

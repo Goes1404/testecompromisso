@@ -7,6 +7,7 @@ import { supabase } from "@/app/lib/supabase";
 import { useAuth } from "@/lib/AuthProvider";
 import { useToast } from "@/hooks/use-toast";
 import { carregarTudo, normalizarBusca } from "@/lib/carregar-tudo";
+import { salvarFotoDaCorrecao, lerFotoDaCorrecao, apagarFotoDaCorrecao, apagarFotosDaCorrecao } from "@/lib/fotos-da-correcao";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ANO_MATRICULA, hojeNaEscola } from "@/lib/matricula";
@@ -230,22 +231,55 @@ export default function CorrecaoPorFotoPage() {
     if (user && podeGerir) carregarLancados();
   }, [user, podeGerir, carregarLancados]);
 
-  // Restaura o trabalho da aba.
+  // Restaura o trabalho. Fica em localStorage (sobrevive a fechar a aba e ao Chrome do
+  // celular descartar a aba em segundo plano; o logout apaga: chave `dash_cache_*`).
   useEffect(() => {
     try {
-      const s = sessionStorage.getItem(CHAVE_CACHE);
+      const s = localStorage.getItem(CHAVE_CACHE) ?? sessionStorage.getItem(CHAVE_CACHE);
       if (s) {
         const d = JSON.parse(s);
         if (Array.isArray(d.chave)) setChave(d.chave);
         if (Array.isArray(d.revisarChave)) setRevisarChave(d.revisarChave);
         if (d.motivosChave && typeof d.motivosChave === "object") setMotivosChave(d.motivosChave);
-        if (Array.isArray(d.cartoes)) setCartoes(d.cartoes.map((c: Cartao) => (c.estado === "lendo" ? { ...c, estado: "erro", erro: "Leitura interrompida. Envie de novo." } : c)));
+        if (Array.isArray(d.cartoes)) {
+          const lista: Cartao[] = d.cartoes.map((c: Cartao) => (c.estado === "lendo" ? { ...c, estado: "erro", erro: "Leitura interrompida. Toque em \"Tentar de novo\"." } : c));
+          setCartoes(lista);
+          const pendentes = lista.filter((c) => c.estado === "erro" || situacaoDoCartao(c, false) === "duvida").length;
+          if (pendentes) toast({ title: "Retomei o seu trabalho", description: `${pendentes} cartão(ões) esperando análise, salvos neste aparelho.` });
+          // Fotos dos pendentes, guardadas só neste aparelho.
+          void Promise.all(lista.map(async (c) => {
+            const b = await lerFotoDaCorrecao(c.id);
+            if (b) { copias.current.set(c.id, b); salvas.current.add(c.id); }
+          })).then(() => setCartoes((cs) => [...cs]));
+        }
       }
     } catch { /* sem cache */ }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
-    try { sessionStorage.setItem(CHAVE_CACHE, JSON.stringify({ chave, cartoes, revisarChave, motivosChave })); } catch { /* cheio */ }
+    try { localStorage.setItem(CHAVE_CACHE, JSON.stringify({ chave, cartoes, revisarChave, motivosChave })); } catch { /* cheio */ }
   }, [chave, cartoes, revisarChave, motivosChave]);
+
+  // Foto de quem está para analisar fica guardada neste aparelho; quem deixou de ser
+  // pendência (resolvido, pronto) ou saiu da lista perde a foto na hora.
+  const salvas = useRef(new Set<string>());
+  useEffect(() => {
+    const vivos = new Set(cartoes.map((c) => c.id));
+    for (const id of [...salvas.current]) {
+      if (!vivos.has(id)) { salvas.current.delete(id); void apagarFotoDaCorrecao(id); }
+    }
+    for (const c of cartoes) {
+      const pendente = c.estado === "erro" || (c.estado === "lido" && situacaoDoCartao(c, false) === "duvida");
+      const copia = copias.current.get(c.id);
+      if (pendente && copia && !salvas.current.has(c.id)) {
+        salvas.current.add(c.id);
+        void salvarFotoDaCorrecao(c.id, copia).then((ok) => { if (!ok) salvas.current.delete(c.id); });
+      } else if (!pendente && c.estado === "lido" && salvas.current.has(c.id)) {
+        salvas.current.delete(c.id);
+        void apagarFotoDaCorrecao(c.id);
+      }
+    }
+  }, [cartoes]);
 
   useEffect(() => {
     if (!user || !podeGerir) return;
@@ -331,14 +365,17 @@ export default function CorrecaoPorFotoPage() {
 
   // Abre as fotos UMA de cada vez (decodificar várias de uma vez estoura a memória do
   // celular) e já as enfileira para a IA; o resto do lote só usa a cópia em memória.
-  const prepararCopias = async (itens: { id: string; file: File }[]) => {
+  const prepararCopias = async (itens: { id: string; file: File | null }[]) => {
     for (const it of itens) {
       try {
-        if (!copias.current.has(it.id)) copias.current.set(it.id, await copiaReduzida(it.file));
+        if (!copias.current.has(it.id)) {
+          if (!it.file) throw new Error(MSG_FOTO_NAO_ABRE);
+          copias.current.set(it.id, await copiaReduzida(it.file));
+        }
         fila.current.push({ id: it.id });
         proximo();
       } catch (e) {
-        atualizar(it.id, { estado: "erro", erro: mensagemDeFalha(it.file, e) });
+        atualizar(it.id, { estado: "erro", erro: mensagemDeFalha(it.file ?? undefined, e) });
       }
     }
   };
@@ -371,21 +408,22 @@ export default function CorrecaoPorFotoPage() {
   };
 
   const tentarDeNovo = () => {
-    const comArquivo = cartoes.filter((c) => c.estado === "erro" && arquivos.current.has(c.id));
-    if (!comArquivo.length) return;
-    setCartoes((cs) => cs.map((c) => (comArquivo.some((x) => x.id === c.id) ? { ...c, estado: "lendo", erro: undefined } : c)));
-    loteTotal.current += comArquivo.length;
-    void prepararCopias(comArquivo.map((c) => ({ id: c.id, file: arquivos.current.get(c.id)! })));
+    const comFoto = cartoes.filter((c) => c.estado === "erro" && (copias.current.has(c.id) || arquivos.current.has(c.id)));
+    if (!comFoto.length) return;
+    setCartoes((cs) => cs.map((c) => (comFoto.some((x) => x.id === c.id) ? { ...c, estado: "lendo", erro: undefined } : c)));
+    loteTotal.current += comFoto.length;
+    // Com a cópia em memória (ou guardada no aparelho) não precisa abrir o arquivo de novo.
+    void prepararCopias(comFoto.map((c) => ({ id: c.id, file: arquivos.current.get(c.id) ?? null })));
   };
 
   const tirarCartao = (id: string) => {
     setCartoes((cs) => cs.filter((x) => x.id !== id));
-    arquivos.current.delete(id); copias.current.delete(id);
+    arquivos.current.delete(id); copias.current.delete(id); salvas.current.delete(id); void apagarFotoDaCorrecao(id);
     setPrevias((p) => { if (p[id]) URL.revokeObjectURL(p[id]); const { [id]: _, ...resto } = p; void _; return resto; });
   };
 
   const limparTudo = () => {
-    setCartoes([]); fila.current = []; arquivos.current.clear(); copias.current.clear(); loteTotal.current = 0;
+    setCartoes([]); fila.current = []; arquivos.current.clear(); copias.current.clear(); salvas.current.clear(); void apagarFotosDaCorrecao(); loteTotal.current = 0;
     setPrevias((p) => { Object.values(p).forEach((u) => URL.revokeObjectURL(u)); return {}; });
   };
 
@@ -540,6 +578,35 @@ export default function CorrecaoPorFotoPage() {
     setAlunoManual(null);
     setRespostasManuais([]);
     setBuscaAluno("");
+  };
+
+  // Lista do que ficou para analisar (para conferir no fim, mesmo longe da tela).
+  const baixarPendencias = async () => {
+    const XLSX = await import("xlsx");
+    const pend = linhas.filter((l) => ["duvida", "erro"].includes(situacaoDe(l)));
+    const motivo = (l: (typeof linhas)[number]) => {
+      const { c, inscrito } = l;
+      if (c.estado === "erro") return c.erro ?? "Erro na leitura";
+      return [
+        !inscrito ? "Aluno não identificado" : "",
+        c.confianca === "parecido" ? "Nome parecido: conferir" : "",
+        inscrito && (repetidos.get(inscrito.id) ?? 0) > 1 ? "Aluno em mais de um cartão" : "",
+        c.suspeito ? "Foto suspeita" : "",
+        c.revisar?.length ? `Questões para conferir: ${c.revisar.join(", ")}` : "",
+        c.avisoNome ?? "",
+      ].filter(Boolean).join(" · ");
+    };
+    const ws = XLSX.utils.json_to_sheet(pend.map((l) => ({
+      Arquivo: l.c.arquivo,
+      Situação: situacaoDe(l) === "erro" ? "Erro" : "Com dúvida",
+      "Nome lido no cartão": l.c.nomeLido ?? "",
+      "Sala lida": l.c.salaLida ?? "",
+      "Aluno escolhido": l.inscrito?.nome ?? "",
+      Motivo: motivo(l),
+    })));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Para analisar");
+    XLSX.writeFile(wb, `simulado-etec-para-analisar-${hojeNaEscola()}.xlsx`);
   };
 
   const baixarExcel = async () => {
@@ -813,7 +880,13 @@ export default function CorrecaoPorFotoPage() {
                   {rotulo}
                 </button>
               ))}
-              {resumo.erro > 0 && cartoes.some((c) => c.estado === "erro" && arquivos.current.has(c.id)) && (
+              {resumo.conferir + resumo.erro > 0 && (
+                <button type="button" onClick={baixarPendencias}
+                  className="h-9 px-3 rounded-full text-xs font-black border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 inline-flex items-center gap-1.5">
+                  <Download className="h-3.5 w-3.5" /> Baixar lista para analisar ({resumo.conferir + resumo.erro})
+                </button>
+              )}
+              {resumo.erro > 0 && cartoes.some((c) => c.estado === "erro" && (copias.current.has(c.id) || arquivos.current.has(c.id))) && (
                 <button type="button" onClick={tentarDeNovo} className="h-9 px-3 rounded-full text-xs font-black border border-red-300 text-red-700 inline-flex items-center gap-1">
                   <RotateCcw className="h-3.5 w-3.5" /> Tentar de novo os com erro
                 </button>

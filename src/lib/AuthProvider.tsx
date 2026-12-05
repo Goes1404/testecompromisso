@@ -1,5 +1,6 @@
-
 'use client';
+
+import { apagarFotosDaCorrecao } from '@/lib/fotos-da-correcao';
 
 import { createContext, useContext, useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { limparCacheDaSessao } from "@/lib/cache-da-sessao";
@@ -156,6 +157,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       // Cache de tela da aula ao vivo (sessionStorage + memória): ver lib/cache-da-sessao.
       limparCacheDaSessao();
+      // Fotos de cartões pendentes da correção do simulado (só neste aparelho).
+      void apagarFotosDaCorrecao();
     } catch (e) {}
     setLoading(false);
     window.location.assign("/login");
