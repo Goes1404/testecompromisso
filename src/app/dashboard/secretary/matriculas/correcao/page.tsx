@@ -137,6 +137,10 @@ export default function CorrecaoPorFotoPage() {
   const [motivosChave, setMotivosChave] = useState<Record<number, string>>({});
   const [cartoes, setCartoes] = useState<Cartao[]>([]);
   const [aberto, setAberto] = useState<string | null>(null);
+  // A lista de inscritos pode chegar DEPOIS de a fila começar (ou de uma releitura
+  // com a função antiga em memória): a leitura sempre consulta a versão atual.
+  const inscritosRef = useRef<Inscrito[] | null>(null);
+  inscritosRef.current = inscritos;
   const fila = useRef<{ id: string; file: File }[]>([]);
   const ativos = useRef(0);
   // As fotos ficam só na memória desta aba (nunca no sessionStorage nem no servidor):
@@ -207,6 +211,20 @@ export default function CorrecaoPorFotoPage() {
 
   const porId = useMemo(() => new Map((inscritos ?? []).map((i) => [i.id, i])), [inscritos]);
 
+  // Cartão lido antes de a lista de inscritos chegar ficou "sem aluno": refaz a
+  // busca pelo nome/número que já foi lido, sem chamar a IA de novo.
+  useEffect(() => {
+    if (!inscritos?.length) return;
+    setCartoes((cs) => {
+      if (!cs.some((c) => c.estado === "lido" && !c.inscritoId && (c.nomeLido || c.inscricaoLida))) return cs;
+      return cs.map((c) => {
+        if (c.estado !== "lido" || c.inscritoId || !(c.nomeLido || c.inscricaoLida)) return c;
+        const a = acharAluno({ nome: c.nomeLido, inscricao: c.inscricaoLida }, inscritos);
+        return a.inscrito ? { ...c, inscritoId: a.inscrito.id, confianca: a.confianca, alternativas: a.alternativas.map((x) => x.id) } : c;
+      });
+    });
+  }, [inscritos]);
+
   const enviarGabarito = async (f: File | undefined) => {
     if (!f) return;
     setLendoChave(true);
@@ -237,7 +255,7 @@ export default function CorrecaoPorFotoPage() {
       (async () => {
         try {
           const r = await ler(await reduzir(item.file), "aluno", chave?.length);
-          const achado = acharAluno({ nome: r.nome, inscricao: r.inscricao }, inscritos ?? []);
+          const achado = acharAluno({ nome: r.nome, inscricao: r.inscricao }, inscritosRef.current ?? []);
           const avisoSuspeita = leituraSuspeita(r.respostas);
           atualizar(item.id, {
             estado: "lido", nomeLido: r.nome, inscricaoLida: r.inscricao, respostas: r.respostas,
