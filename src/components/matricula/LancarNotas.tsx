@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, Copy, Loader2, Send, Trash2, ChevronDown, UserCheck, Link2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Copy, Loader2, Send, Trash2, ChevronDown, UserCheck, Link2, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Marca } from "@/lib/correcao-gabarito";
@@ -29,7 +29,7 @@ type EscolhaDaTela = Escolha & { lancada: boolean };
 
 const rotuloDaConta = (c: Conta) => `${c.nome}${c.login ? ` · ${c.login}` : ""}${c.sala ? ` · sala ${c.sala}` : ""}${c.usada === false ? " · nunca entrou" : ""}`;
 
-export function LancarNotas({ chave, prontos, foraDoLancamento, lancados, nomeDe, faltaMigration, onMudou }: {
+export function LancarNotas({ chave, prontos, foraDoLancamento, lancados, nomeDe, faltaMigration, onMudou, onBaixarRanking }: {
   chave: Marca[] | null;
   prontos: Pronto[];
   /** Cartões que não entram: sem aluno, repetido, nome a conferir ou com erro. */
@@ -38,6 +38,8 @@ export function LancarNotas({ chave, prontos, foraDoLancamento, lancados, nomeDe
   nomeDe: (matriculaId: string) => string;
   faltaMigration: boolean;
   onMudou: () => void;
+  /** Gera o Excel do ranking das notas lançadas. */
+  onBaixarRanking?: () => void;
 }) {
   const { toast } = useToast();
   const [escolhas, setEscolhas] = useState<Record<string, EscolhaDaTela> | null>(null);
@@ -218,6 +220,11 @@ export function LancarNotas({ chave, prontos, foraDoLancamento, lancados, nomeDe
             </span>
             <Button variant="outline" onClick={copiar} className="h-11 rounded-xl font-black text-sm"><Copy className="h-4 w-4 mr-2" /> Copiar link para os alunos</Button>
           </div>
+          {onBaixarRanking && (
+            <Button variant="outline" onClick={onBaixarRanking} className="h-11 w-full sm:w-auto rounded-xl font-black text-sm">
+              <Download className="h-4 w-4 mr-2" /> Baixar ranking (Excel)
+            </Button>
+          )}
           <button type="button" onClick={() => setVerLancadas((v) => !v)} className="text-xs font-bold text-emerald-900 dark:text-emerald-100 inline-flex items-center gap-1">
             {verLancadas ? "Esconder a lista" : "Ver as notas lançadas (e apagar uma lançada por engano)"}
             <ChevronDown className={`h-3.5 w-3.5 transition-transform ${verLancadas ? "rotate-180" : ""}`} />

@@ -15,6 +15,7 @@ import {
   Marca, LETRAS, Inscrito, Achado, corrigir, acharAluno, linhaDoResultado, Correcao, respostasDe, leituraSuspeita,
 } from "@/lib/correcao-gabarito";
 import { LancarNotas, Lancado, Pronto } from "@/components/matricula/LancarNotas";
+import { rankingDeNotas } from "@/lib/simulado-resultado";
 import { arquivosDoLote, ehHeic, situacaoDoCartao, type Situacao } from "@/lib/lote-de-cartoes";
 
 /**
@@ -609,6 +610,32 @@ export default function CorrecaoPorFotoPage() {
     XLSX.writeFile(wb, `simulado-etec-para-analisar-${hojeNaEscola()}.xlsx`);
   };
 
+  // Ranking das notas já lançadas (as que estão no ar): geral e por sala da prova.
+  const baixarRanking = async () => {
+    if (!lancados.length) { toast({ title: "Nenhuma nota lançada ainda", description: "Lance as notas para gerar o ranking." }); return; }
+    const XLSX = await import("xlsx");
+    const ranking = rankingDeNotas(lancados.map((l) => ({
+      id: l.matricula_id, nome: porId.get(l.matricula_id)?.nome ?? "Inscrição removida",
+      sala: porId.get(l.matricula_id)?.sala ?? null, acertos: l.acertos, total: l.total,
+    })));
+    const linha = (r: (typeof ranking)[number], posicao: number | null) => ({
+      "Posição": posicao ?? "",
+      "Nº de inscrição": porId.get(r.id)?.protocolo.split("-").pop() ?? "",
+      Nome: r.nome,
+      "Sala da prova": r.sala ?? "",
+      Acertos: r.acertos,
+      Questões: r.total,
+      "%": r.percentual,
+      "Na plataforma": lancados.find((l) => l.matricula_id === r.id)?.perfil_id ? "Sim" : "Só no link",
+    });
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ranking.map((r) => linha(r, r.posicao))), "Ranking geral");
+    const salas = [...new Set(ranking.map((r) => r.sala).filter((x): x is number => x !== null))].sort((a, b) => a - b);
+    const porSala = salas.flatMap((sala) => ranking.filter((r) => r.sala === sala).map((r) => linha(r, r.posicaoNaSala)));
+    if (porSala.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(porSala), "Por sala");
+    XLSX.writeFile(wb, `simulado-etec-ranking-${hojeNaEscola()}.xlsx`);
+  };
+
   const baixarExcel = async () => {
     const XLSX = await import("xlsx");
     const ordenadas = linhas.filter((l) => l.correcao).sort((a, b) => b.correcao!.acertos - a.correcao!.acertos);
@@ -1059,6 +1086,7 @@ export default function CorrecaoPorFotoPage() {
         foraDoLancamento={linhas.filter((l) => l.c.estado !== "lendo").length - prontos.length}
         nomeDe={(id) => porId.get(id)?.nome ?? "Inscrição removida"}
         onMudou={carregarLancados}
+        onBaixarRanking={baixarRanking}
       />
     </div>
   );

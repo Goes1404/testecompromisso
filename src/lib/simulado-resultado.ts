@@ -265,3 +265,41 @@ export function avisoDaNota(acertos: number, total: number): { title: string; bo
     url: "/dashboard/student/simulados",
   };
 }
+
+export interface NotaParaRanking { id: string; nome: string; sala: number | null; acertos: number; total: number }
+export interface LinhaDoRanking extends NotaParaRanking {
+  /** Posição geral. Empate divide a posição (1, 2, 2, 4). */
+  posicao: number;
+  /** Posição dentro da sala da prova (mesma regra). `null` se o aluno está sem sala. */
+  posicaoNaSala: number | null;
+  /** 0–100, uma casa. */
+  percentual: number;
+}
+
+const fracao = (n: { acertos: number; total: number }) => (n.total > 0 ? n.acertos / n.total : 0);
+
+/**
+ * Ranking das notas lançadas: mais acertos primeiro; empate (mesma fração de acertos)
+ * divide a posição e o desempate de apresentação é o nome. Compara por fração, não por
+ * acertos, para não bagunçar se um dia houver prova com total diferente.
+ */
+export function rankingDeNotas(notas: NotaParaRanking[]): LinhaDoRanking[] {
+  const ordenadas = [...notas].sort((a, b) =>
+    fracao(b) - fracao(a) || b.acertos - a.acertos || a.nome.localeCompare(b.nome, "pt-BR"));
+  const posicoes = (lista: NotaParaRanking[]) => {
+    const m = new Map<string, number>();
+    lista.forEach((n, i) => m.set(n.id, i > 0 && fracao(n) === fracao(lista[i - 1]) ? m.get(lista[i - 1].id)! : i + 1));
+    return m;
+  };
+  const geral = posicoes(ordenadas);
+  const porSala = new Map<number, NotaParaRanking[]>();
+  for (const n of ordenadas) if (n.sala !== null) porSala.set(n.sala, [...(porSala.get(n.sala) ?? []), n]);
+  const naSala = new Map<string, number>();
+  for (const lista of porSala.values()) posicoes(lista).forEach((p, id) => naSala.set(id, p));
+  return ordenadas.map((n) => ({
+    ...n,
+    posicao: geral.get(n.id)!,
+    posicaoNaSala: naSala.get(n.id) ?? null,
+    percentual: Math.round(fracao(n) * 1000) / 10,
+  }));
+}

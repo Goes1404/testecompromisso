@@ -7,7 +7,7 @@ import { TITULO_DO_SIMULADO } from "../src/lib/matricula";
 import {
   ANULADA_NA_PROVA, Conta, InscricaoParaConta, TITULO_DA_PROVA_DO_SIMULADO, avisoDaNota, chaveDoCorpo, chaveParaAProva,
   contagemDoResultado, contasParaConferirUso, escolherConta, faixaDaNota, itensDoCorpo, mesmaChave, questoesDoResultado,
-  respostasParaAProva, situacaoNaProva,
+  rankingDeNotas, respostasParaAProva, situacaoNaProva,
 } from "../src/lib/simulado-resultado";
 
 let falhas = 0;
@@ -81,6 +81,20 @@ eq("pedaço do nome não acha (não entrega a nota de 'Pietro Gabriel' a 'Gabrie
 eq("só confere 'já usou?' nas contas de nome repetido", contasParaConferirUso([insc("Abner de Jesus Jales da Silva"), insc("Lucas Oliveira Nascimento")], contas).sort(), ["b1", "b2"]);
 
 eq("aviso do sininho", avisoDaNota(32, 50).body.includes("32 de 50"), true);
+
+// ── Ranking ──────────────────────────────────────────────────────────────────
+const rk = rankingDeNotas([
+  { id: "a", nome: "Zeca", sala: 1, acertos: 40, total: 50 },
+  { id: "b", nome: "Ana", sala: 2, acertos: 40, total: 50 },
+  { id: "c", nome: "Beto", sala: 1, acertos: 45, total: 50 },
+  { id: "d", nome: "Caio", sala: 1, acertos: 30, total: 50 },
+  { id: "e", nome: "Duda", sala: null, acertos: 12, total: 50 },
+]);
+eq("ranking: ordem por acertos, empate por nome", rk.map((r) => r.id), ["c", "b", "a", "d", "e"]);
+eq("ranking: empate divide a posição (1, 2, 2, 4, 5)", rk.map((r) => r.posicao), [1, 2, 2, 4, 5]);
+eq("ranking: posição na sala (sala 1: Beto 1º, Zeca 2º, Caio 3º; sem sala = null)", rk.map((r) => r.posicaoNaSala), [1, 1, 2, 3, null]);
+eq("ranking: percentual com uma casa", rk[0].percentual, 90);
+eq("ranking: lista vazia", rankingDeNotas([]), []);
 
 if (falhas) { console.error(`\n${falhas} falha(s)`); process.exit(1); }
 console.log("\ntudo ok");
