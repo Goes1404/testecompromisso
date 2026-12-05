@@ -41,6 +41,8 @@ interface Cartao {
   suspeito?: boolean;
   nomeLido: string | null;
   inscricaoLida: string | null;
+  /** Sala do simulado escrita no cartão (ajuda a achar o aluno). */
+  salaLida?: number | null;
   respostas: Marca[];
   inscritoId: string | null;
   confianca: Achado["confianca"];
@@ -82,31 +84,59 @@ async function arquivosArrastados(dt: DataTransfer): Promise<File[]> {
   return saida;
 }
 
-async function reduzir(arquivo: File, guardarPrevia?: (b: Blob) => void): Promise<string> {
-  const url = URL.createObjectURL(arquivo);
+const MSG_FOTO_NAO_ABRE = "Não deu para abrir esta foto (o celular soltou o arquivo ou a memória acabou). Tire da lista e envie de novo.";
+
+/**
+ * Foto → cópia reduzida (JPEG ≤ 2600 px) em memória. Usa `createImageBitmap`, que lê o
+ * arquivo direto (o `<img>` por URL falhava em celular com a memória cheia: "Foto inválida").
+ * O resto do lote trabalha com esta cópia e não depende mais do arquivo do seletor.
+ */
+async function copiaReduzida(arquivo: File): Promise<Blob> {
+  let bmp: ImageBitmap | null = null;
+  let url: string | null = null;
   try {
-    const img = await new Promise<HTMLImageElement>((ok, falha) => {
-      const i = new Image(); i.onload = () => ok(i); i.onerror = () => falha(new Error("Foto inválida")); i.src = url;
-    });
-    const max = 2600;
-    const k = Math.min(1, max / Math.max(img.width, img.height));
-    const c = document.createElement("canvas");
-    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-    c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-    // Cópia menor, só na memória, para a equipe ver a foto depois: o arquivo
-    // original pode deixar de abrir (no celular, o seletor de fotos solta o arquivo).
-    if (guardarPrevia) {
-      const kp = Math.min(1, 1600 / Math.max(c.width, c.height));
-      const p = document.createElement("canvas");
-      p.width = Math.round(c.width * kp); p.height = Math.round(c.height * kp);
-      p.getContext("2d")!.drawImage(c, 0, 0, p.width, p.height);
-      const blob = await new Promise<Blob | null>((ok) => p.toBlob(ok, "image/jpeg", 0.8));
-      if (blob) guardarPrevia(blob);
+    let fonte: CanvasImageSource;
+    let w = 0, h = 0;
+    if (typeof createImageBitmap === "function") {
+      try { bmp = await createImageBitmap(arquivo); fonte = bmp; w = bmp.width; h = bmp.height; } catch { bmp = null; }
     }
-    return c.toDataURL("image/jpeg", 0.9);
+    if (!bmp) {
+      url = URL.createObjectURL(arquivo);
+      const img = await new Promise<HTMLImageElement>((ok, falha) => {
+        const i = new Image(); i.onload = () => ok(i); i.onerror = () => falha(new Error(MSG_FOTO_NAO_ABRE)); i.src = url!;
+      });
+      fonte = img; w = img.width; h = img.height;
+    }
+    const k = Math.min(1, 2600 / Math.max(w, h));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    c.getContext("2d")!.drawImage(fonte!, 0, 0, c.width, c.height);
+    const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/jpeg", 0.9));
+    if (!blob) throw new Error(MSG_FOTO_NAO_ABRE);
+    c.width = c.height = 0;
+    return blob;
   } finally {
-    URL.revokeObjectURL(url);
+    bmp?.close();
+    if (url) URL.revokeObjectURL(url);
   }
+}
+
+function mensagemDeFalha(f: File | undefined, e: unknown): string {
+  const msg = (e as Error)?.message || MSG_FOTO_NAO_ABRE;
+  return f && ehHeic(f.name, f.type) && msg === MSG_FOTO_NAO_ABRE
+    ? "Foto em HEIC (iPhone) não abre neste navegador. Mande em JPG: no iPhone, Ajustes › Câmera › Formatos › Mais Compatível."
+    : msg;
+}
+
+const dataUrlDe = (b: Blob) => new Promise<string>((ok, falha) => {
+  const r = new FileReader();
+  r.onload = () => ok(String(r.result));
+  r.onerror = () => falha(new Error(MSG_FOTO_NAO_ABRE));
+  r.readAsDataURL(b);
+});
+
+async function reduzir(arquivo: File): Promise<string> {
+  return dataUrlDe(await copiaReduzida(arquivo));
 }
 
 async function ler(image: string, tipo: "gabarito" | "aluno", total?: number) {
@@ -124,13 +154,15 @@ async function ler(image: string, tipo: "gabarito" | "aluno", total?: number) {
       continue;
     }
     if (r.status !== 429 && r.status < 500) break;
+    // Sem crédito não passa em 6 segundos: não adianta esperar e tentar de novo.
+    if ((await r.clone().json().catch(() => ({})))?.tipo === "sem_credito") break;
   }
   if (!r) throw new Error("Sem conexão. Tente de novo.");
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "Não deu para ler esta foto.");
   return j as {
     nome: string | null; inscricao: string | null; respostas: Marca[]; legivel: boolean; observacao: string | null;
-    revisar?: number[]; motivos?: Record<number, string>; refazer?: boolean; avisoNome?: string | null;
+    revisar?: number[]; motivos?: Record<number, string>; refazer?: boolean; avisoNome?: string | null; sala?: number | null;
   };
 }
 
@@ -156,7 +188,7 @@ export default function CorrecaoPorFotoPage() {
   // com a função antiga em memória): a leitura sempre consulta a versão atual.
   const inscritosRef = useRef<Inscrito[] | null>(null);
   inscritosRef.current = inscritos;
-  const fila = useRef<{ id: string; file: File }[]>([]);
+  const fila = useRef<{ id: string }[]>([]);
   const ativos = useRef(0);
   // Cópia reduzida de cada foto (só na memória da aba) para o "Ver foto".
   const copias = useRef(new Map<string, Blob>());
@@ -236,7 +268,7 @@ export default function CorrecaoPorFotoPage() {
       if (!cs.some((c) => c.estado === "lido" && !c.inscritoId && (c.nomeLido || c.inscricaoLida))) return cs;
       return cs.map((c) => {
         if (c.estado !== "lido" || c.inscritoId || !(c.nomeLido || c.inscricaoLida)) return c;
-        const a = acharAluno({ nome: c.nomeLido, inscricao: c.inscricaoLida }, inscritos);
+        const a = acharAluno({ nome: c.nomeLido, inscricao: c.inscricaoLida, sala: c.salaLida }, inscritos);
         return a.inscrito ? { ...c, inscritoId: a.inscrito.id, confianca: a.confianca, alternativas: a.alternativas.map((x) => x.id) } : c;
       });
     });
@@ -271,11 +303,13 @@ export default function CorrecaoPorFotoPage() {
       ativos.current++;
       (async () => {
         try {
-          const r = await ler(await reduzir(item.file, (b) => { copias.current.set(item.id, b); }), "aluno", chave?.length);
-          const achado = acharAluno({ nome: r.nome, inscricao: r.inscricao }, inscritosRef.current ?? []);
+          const copia = copias.current.get(item.id);
+          if (!copia) throw new Error(MSG_FOTO_NAO_ABRE);
+          const r = await ler(await dataUrlDe(copia), "aluno", chave?.length);
+          const achado = acharAluno({ nome: r.nome, inscricao: r.inscricao, sala: r.sala }, inscritosRef.current ?? []);
           const avisoSuspeita = leituraSuspeita(r.respostas);
           atualizar(item.id, {
-            estado: "lido", nomeLido: r.nome, inscricaoLida: r.inscricao, respostas: r.respostas,
+            estado: "lido", nomeLido: r.nome, inscricaoLida: r.inscricao, salaLida: r.sala ?? null, respostas: r.respostas,
             inscritoId: achado.inscrito?.id ?? null, confianca: achado.confianca, alternativas: achado.alternativas.map((a) => a.id),
             revisar: r.revisar ?? [], motivos: r.motivos ?? {}, avisoNome: r.avisoNome ?? undefined,
             // Leituras que discordam demais = a foto inteira é suspeita (linhas trocadas).
@@ -283,12 +317,9 @@ export default function CorrecaoPorFotoPage() {
             erro: avisoSuspeita ?? (r.refazer ? r.observacao ?? "Foto difícil de ler: tire outra ou lance à mão." : undefined),
           });
         } catch (e) {
-          const heic = ehHeic(item.file.name, item.file.type);
           atualizar(item.id, {
             estado: "erro",
-            erro: heic && /inválida/i.test((e as Error).message)
-              ? "Foto em HEIC (iPhone) não abre neste navegador. Mande em JPG: no iPhone, Ajustes › Câmera › Formatos › Mais Compatível."
-              : (e as Error).message,
+            erro: mensagemDeFalha(arquivos.current.get(item.id), e),
           });
         } finally {
           ativos.current--;
@@ -297,6 +328,20 @@ export default function CorrecaoPorFotoPage() {
       })();
     }
   }, [chave, inscritos]);
+
+  // Abre as fotos UMA de cada vez (decodificar várias de uma vez estoura a memória do
+  // celular) e já as enfileira para a IA; o resto do lote só usa a cópia em memória.
+  const prepararCopias = async (itens: { id: string; file: File }[]) => {
+    for (const it of itens) {
+      try {
+        if (!copias.current.has(it.id)) copias.current.set(it.id, await copiaReduzida(it.file));
+        fila.current.push({ id: it.id });
+        proximo();
+      } catch (e) {
+        atualizar(it.id, { estado: "erro", erro: mensagemDeFalha(it.file, e) });
+      }
+    }
+  };
 
   const enviarCartoes = (files: FileList | File[] | null) => {
     if (!files?.length || !chave) return;
@@ -312,8 +357,9 @@ export default function CorrecaoPorFotoPage() {
     }));
     // Primeiro na lista o que entrou por último; dentro do lote, na ordem das fotos.
     setCartoes((cs) => [...novos, ...cs]);
-    novos.forEach((c, i) => { arquivos.current.set(c.id, lista[i]); fila.current.push({ id: c.id, file: lista[i] }); });
+    novos.forEach((c, i) => { arquivos.current.set(c.id, lista[i]); });
     loteTotal.current += novos.length;
+    void prepararCopias(novos.map((c, i) => ({ id: c.id, file: lista[i] })));
     setPilha("todos");
     if (lista.length > 1 || ignorados || repetidos) {
       toast({
@@ -322,16 +368,14 @@ export default function CorrecaoPorFotoPage() {
           "Pode deixar a tela aberta: o que tiver dúvida fica separado em \"Com dúvida\"."].filter(Boolean).join(" "),
       });
     }
-    proximo();
   };
 
   const tentarDeNovo = () => {
     const comArquivo = cartoes.filter((c) => c.estado === "erro" && arquivos.current.has(c.id));
     if (!comArquivo.length) return;
     setCartoes((cs) => cs.map((c) => (comArquivo.some((x) => x.id === c.id) ? { ...c, estado: "lendo", erro: undefined } : c)));
-    comArquivo.forEach((c) => fila.current.push({ id: c.id, file: arquivos.current.get(c.id)! }));
     loteTotal.current += comArquivo.length;
-    proximo();
+    void prepararCopias(comArquivo.map((c) => ({ id: c.id, file: arquivos.current.get(c.id)! })));
   };
 
   const tirarCartao = (id: string) => {

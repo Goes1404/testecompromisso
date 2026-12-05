@@ -152,7 +152,7 @@ const erradasCaladas = (respostas: Marca[], revisar: number[], verdade: Marca[])
   // 2) Leitura certa nas duas: nada para conferir, nota igual à verdade.
   const chamadas: { sistema: string; texto: string; largura?: number }[] = [];
   const ok = await lerCartao({ image: foto, tipo: "aluno", total: 50 }, modeloSimulado(VERDADE, {}, chamadas));
-  eq("chamadas: cabeçalho + folha + 6 recortes", chamadas.length, 8);
+  eq("chamadas: cabeçalho + faixa ampliada do nome + folha + 6 recortes", chamadas.length, 9);
   eq("leituras certas: respostas = cartão, nada a conferir", [ok.respostas, ok.revisar, ok.legivel], [VERDADE, [], true]);
   eq("nome e inscrição", [ok.nome, ok.inscricao], ["Maria Eduarda dos Santos", "0040"]);
 

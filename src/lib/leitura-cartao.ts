@@ -50,6 +50,8 @@ export interface ResultadoDaLeitura extends Consenso {
   observacao: string | null;
   /** Preenchido quando a IA falhou ao ler o nome (ex.: sem crédito): a tela avisa em vez de calar. */
   avisoNome: string | null;
+  /** Sala do simulado escrita no cartão (ajuda a achar o aluno). */
+  sala: number | null;
 }
 
 /** Schema fixo de cada leitura: uma entrada por questão, sem texto solto. */
@@ -82,10 +84,11 @@ export const ESQUEMA_CABECALHO = {
   schema: {
     type: "object",
     additionalProperties: false,
-    required: ["nome", "inscricao", "total_questoes", "legivel", "observacao"],
+    required: ["nome", "inscricao", "sala", "total_questoes", "legivel", "observacao"],
     properties: {
       nome: { type: ["string", "null"] },
       inscricao: { type: ["string", "null"] },
+      sala: { type: ["integer", "null"] },
       total_questoes: { type: ["integer", "null"] },
       legivel: { type: "boolean" },
       observacao: { type: ["string", "null"] },
@@ -116,10 +119,13 @@ export const SISTEMA_FOLHA =
   REGRAS_DE_MARCACAO;
 
 export const SISTEMA_CABECALHO =
-  "Você lê o cabeçalho de um cartão-resposta escolar brasileiro. " +
-  "\"nome\": o nome do aluno exatamente como está escrito (null se não houver). " +
+  "Você lê o cabeçalho de um cartão-resposta escolar brasileiro preenchido À MÃO por um adolescente (letra cursiva ou de forma). " +
+  "\"nome\": o nome do campo \"Aluno/a\", letra por letra, em português do Brasil (nomes e sobrenomes comuns: Pedro, Miguel, Silva, Souza, Oliveira…). " +
+  "NÃO inclua o texto do campo \"Escola que estuda\" nem rótulos impressos. " +
+  "Se a letra for difícil, devolva o seu MELHOR PALPITE — só use null se o campo estiver realmente em branco. " +
   "\"inscricao\": só os dígitos do número de inscrição (null se não houver). " +
-  "\"total_questoes\": quantas questões numeradas a folha tem. " +
+  "\"sala\": o número da \"Sala do SIMULADO\" escrito no cartão (inteiro; null se não houver). " +
+  "\"total_questoes\": quantas questões numeradas a folha tem (null se o recorte não mostrar). " +
   "\"legivel\": false se a foto estiver cortada, muito desfocada, muito torta ou não for um cartão-resposta. " +
   "\"observacao\": um problema da foto em poucas palavras, ou null.";
 
@@ -145,7 +151,7 @@ export const JANELAS: { rotulo: string; x1: number; x2: number; y1: number; y2: 
 ];
 
 /** Foto em alto contraste + os recortes de `JANELAS`, ampliados. */
-export async function prepararImagens(dataUrl: string): Promise<{ inteira: string; recortes: Recorte[] }> {
+export async function prepararImagens(dataUrl: string, cortarCabecalho = true): Promise<{ inteira: string; recortes: Recorte[]; faixa?: string }> {
   try {
     const sharp = (await import("sharp")).default;
     const raw = Buffer.from(dataUrl.split(",")[1] || "", "base64");
@@ -165,13 +171,22 @@ export async function prepararImagens(dataUrl: string): Promise<{ inteira: strin
       const buf = await pipe.jpeg({ quality: 92 }).toBuffer();
       return { rotulo: j.rotulo, url: `data:image/jpeg;base64,${buf.toString("base64")}` };
     }));
-    return { inteira, recortes };
+    // Faixa do topo (nome, escola, sala), ampliada: a letra de mão é lida muito melhor de perto.
+    let faixa: string | undefined;
+    if (cortarCabecalho) {
+      const alto = Math.round(h * 0.3);
+      let pipe = sharp(girada).extract({ left: 0, top: 0, width: w, height: alto }).grayscale().normalize();
+      if (w < 1800) pipe = pipe.resize({ width: 1800, kernel: "lanczos3" });
+      faixa = `data:image/jpeg;base64,${(await pipe.jpeg({ quality: 92 }).toBuffer()).toString("base64")}`;
+    }
+    return { inteira, recortes, faixa };
   } catch {
     return { inteira: dataUrl, recortes: [] };
   }
 }
 
 const json = (bruto: string): unknown => { try { return JSON.parse(bruto || "{}"); } catch { return {}; } };
+const numeroPequeno = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v > 0 && v <= 99 ? v : null);
 const texto = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 140) : null);
 
 /**
@@ -189,16 +204,24 @@ export async function lerCartao(
   try { grade = await leitorDeGrade(image, entrada.total); } catch { grade = null; }
   const comGrade = !!grade?.ok;
 
-  const { inteira, recortes } = await prepararImagens(image);
+  // Foto girada pela grade: o topo não é mais o cabeçalho, então não corta a faixa.
+  const { inteira, recortes, faixa } = await prepararImagens(image, !grade?.giro);
   const qual = tipo === "gabarito" ? "a folha do GABARITO OFICIAL" : "o cartão-resposta de um ALUNO";
   const totalConhecido = entrada.total ?? (comGrade ? Object.keys(grade!.questoes).length : undefined);
   const ate = totalConhecido ? ` A prova tem ${totalConhecido} questões (1 a ${totalConhecido}).` : "";
 
-  const cabecalho = modelo({
+  const pedidoDoCabecalho = (imagem: string, ehFaixa: boolean) => modelo({
     sistema: SISTEMA_CABECALHO,
-    texto: `Esta é ${qual}.${tipo === "gabarito" ? " nome e inscricao = null." : ""}`,
-    imagem: inteira, esquema: ESQUEMA_CABECALHO, maxTokens: 300,
+    texto: ehFaixa
+      ? "Esta é a FAIXA DO TOPO do cartão-resposta de um ALUNO (nome, escola, sala). total_questoes = null."
+      : `Esta é ${qual}.${tipo === "gabarito" ? " nome e inscricao = null." : ""}`,
+    imagem, esquema: ESQUEMA_CABECALHO, maxTokens: 300,
   });
+  // Aluno com a grade fechada: só a faixa ampliada do topo (1 chamada). Sem grade, a folha
+  // inteira também vale (total de questões, legibilidade) e a faixa ajuda a ler o nome.
+  const soFaixa = !!faixa && comGrade && tipo !== "gabarito";
+  const cabecalho = soFaixa ? pedidoDoCabecalho(faixa!, true) : pedidoDoCabecalho(inteira, false);
+  const cabecalhoFaixa = !soFaixa && faixa && tipo !== "gabarito" ? pedidoDoCabecalho(faixa, true).catch(() => "{}") : Promise.resolve("{}");
   // Com a grade fechada, as letras saem só dela: a IA lê apenas nome e nº.
   const folha = comGrade ? Promise.resolve("{}") : modelo({
     sistema: SISTEMA_FOLHA, texto: `Esta é ${qual}.${ate}`, imagem: inteira, esquema: ESQUEMA_ITENS, maxTokens: 6000,
@@ -221,8 +244,9 @@ export async function lerCartao(
   const cabecalhoAnotado = comGrade && tipo !== "gabarito"
     ? cabecalho.catch((e) => { falhaDoNome = e ?? new Error("falha"); return "{}"; })
     : seguro(cabecalho);
-  const [cabBruto, folhaBruta, ...partesBrutas] = await Promise.all([cabecalhoAnotado, seguro(folha), ...partes]);
+  const [cabBruto, folhaBruta, faixaBruta, ...partesBrutas] = await Promise.all([cabecalhoAnotado, seguro(folha), cabecalhoFaixa, ...partes]);
   const cab = json(cabBruto) as Record<string, unknown>;
+  const cabFaixa = json(faixaBruta) as Record<string, unknown>;
   const leituraFolha: MapaDeLeitura = itensDaIA(json(folhaBruta));
 
   let consenso: Consenso;
@@ -263,8 +287,10 @@ export async function lerCartao(
     ...consenso,
     avisoNome,
     metodo: comGrade ? "grade" : "ia",
-    nome: tipo === "gabarito" ? null : texto(cab.nome),
-    inscricao: tipo === "gabarito" ? null : texto(cab.inscricao),
+    // O nome da faixa ampliada vence: é a leitura de perto da letra de mão.
+    nome: tipo === "gabarito" ? null : texto(cabFaixa.nome) ?? texto(cab.nome),
+    inscricao: tipo === "gabarito" ? null : texto(cabFaixa.inscricao) ?? texto(cab.inscricao),
+    sala: tipo === "gabarito" ? null : numeroPequeno(cabFaixa.sala) ?? numeroPequeno(cab.sala),
     // Com a grade fechada, "ilegível" segundo a IA não derruba a leitura medida.
     legivel: (comGrade || cab.legivel !== false) && !consenso.refazer && !suspeita && !nenhumaMarcada,
     observacao: observacoes.length ? observacoes.join(" ").slice(0, 300) : null,

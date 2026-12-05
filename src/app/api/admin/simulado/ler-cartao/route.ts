@@ -49,6 +49,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       nome: r.nome,
       inscricao: r.inscricao,
+      sala: r.sala,
       respostas: r.respostas,
       revisar: r.revisar,
       motivos: r.motivos,

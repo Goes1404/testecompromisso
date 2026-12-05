@@ -264,6 +264,14 @@ export interface Achado {
   alternativas: Inscrito[];
 }
 
+/**
+ * Letras que a letra de mão (principalmente cursiva) faz parecerem iguais: trocar uma
+ * pela outra custa meio erro, não um inteiro ("Vedra" ~ "Pedro", "Mizael" ~ "Miguel").
+ */
+const CONFUNDEM = ["ao", "oe", "ae", "nm", "nu", "mu", "ij", "il", "jl", "gq", "gy", "qy", "pv", "bh", "bl", "hl", "ce", "rn", "td", "fs", "zr", "cl", "dl"];
+const PARES_CONFUNDIDOS = new Set(CONFUNDEM.flatMap((p) => [p, p[1] + p[0]]));
+const custoDaTroca = (x: string, y: string) => (x === y ? 0 : PARES_CONFUNDIDOS.has(x + y) ? 0.5 : 1);
+
 /** Distância de edição (para letra de mão lida errada: "Lucaz" ~ "Lucas"). */
 function distancia(a: string, b: string): number {
   if (a === b) return 0;
@@ -272,7 +280,7 @@ function distancia(a: string, b: string): number {
   let ant = Array.from({ length: n + 1 }, (_, j) => j);
   for (let i = 1; i <= m; i++) {
     const cur = [i];
-    for (let j = 1; j <= n; j++) cur[j] = Math.min(ant[j] + 1, cur[j - 1] + 1, ant[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    for (let j = 1; j <= n; j++) cur[j] = Math.min(ant[j] + 1, cur[j - 1] + 1, ant[j - 1] + custoDaTroca(a[i - 1], b[j - 1]));
     ant = cur;
   }
   return ant[n];
@@ -306,7 +314,10 @@ export function semelhanca(lido: string, cadastrado: string): number {
  * de tudo (desde que o nome não contradiga de vez). Depois, o nome: ≥ 0,85 é
  * "nome"; 0,6–0,85 é "parecido" (a tela pede para conferir).
  */
-export function acharAluno(leitura: Pick<LeituraDoCartao, "nome" | "inscricao">, inscritos: Inscrito[]): Achado {
+export function acharAluno(
+  leitura: Pick<LeituraDoCartao, "nome" | "inscricao"> & { sala?: number | null },
+  inscritos: Inscrito[],
+): Achado {
   const num = Number(String(leitura.inscricao ?? "").replace(/\D/g, "").slice(-4));
   if (num > 0) {
     const porNumero = inscritos.find((i) => i.numero === num);
@@ -315,13 +326,23 @@ export function acharAluno(leitura: Pick<LeituraDoCartao, "nome" | "inscricao">,
     }
   }
   if (!leitura.nome || !normalizarNome(leitura.nome)) return { inscrito: null, confianca: "nenhum", alternativas: [] };
-  const notas = inscritos
-    .map((i) => ({ i, s: semelhanca(leitura.nome!, i.nome) }))
-    .filter((x) => x.s >= 0.6)
-    .sort((x, y) => y.s - x.s);
-  if (!notas.length) return { inscrito: null, confianca: "nenhum", alternativas: [] };
+  // A sala do simulado escrita no cartão estreita a busca: na mesma sala, um nome meio
+  // errado ainda é o aluno (são ~40); fora dela, o mesmo nome valeria menos.
+  const sala = leitura.sala ?? null;
+  const todos = inscritos
+    .map((i) => {
+      const s = semelhanca(leitura.nome!, i.nome);
+      return { i, s, na: sala !== null && i.sala === sala, nota: s + (sala !== null && i.sala === sala ? 0.1 : 0) };
+    })
+    .sort((x, y) => y.nota - x.nota);
+  const notas = todos.filter((x) => x.s >= 0.6 || (x.na && x.s >= 0.5));
+  if (!notas.length) {
+    // Ninguém passou: ainda assim oferece os mais parecidos para a equipe escolher na lista.
+    const sugeridos = todos.filter((x) => x.s >= 0.4).slice(0, 5).map((x) => x.i);
+    return { inscrito: null, confianca: "nenhum", alternativas: sugeridos };
+  }
   const [melhor, ...resto] = notas;
-  const empatados = resto.filter((x) => melhor.s - x.s < 0.05).map((x) => x.i);
+  const empatados = resto.filter((x) => melhor.nota - x.nota < 0.05).map((x) => x.i);
   const confianca: Confianca = melhor.s >= 0.85 && !empatados.length ? "nome" : "parecido";
   return { inscrito: melhor.i, confianca, alternativas: [...empatados, ...resto.filter((x) => !empatados.includes(x.i)).map((x) => x.i)].slice(0, 5) };
 }

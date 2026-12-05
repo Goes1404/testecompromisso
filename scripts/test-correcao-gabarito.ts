@@ -141,5 +141,16 @@ eq("lote: pilhas", [
   situacaoDoCartao({ ...base, estado: "erro" }, false), situacaoDoCartao({ ...base, estado: "lendo" }, false),
 ], ["pronto", "duvida", "duvida", "duvida", "duvida", "duvida", "erro", "lendo"]);
 
+// Nome em letra de mão lido errado + a sala escrita no cartão
+const turma: Inscrito[] = [
+  { id: "p5", numero: 5, protocolo: "2026-0005", nome: "Pedro Miguel Bernardo", sala: 5 },
+  { id: "p2", numero: 6, protocolo: "2026-0006", nome: "Pedro Henrique Bernardes", sala: 2 },
+  { id: "v1", numero: 7, protocolo: "2026-0007", nome: "Vera Lucia Pereira", sala: 1 },
+];
+eq("cursiva: 'Vedra Mizael Bernarda' acha o Pedro Miguel Bernardo", acharAluno({ nome: "Vedra Mizael Bernarda", inscricao: null }, turma).inscrito?.id, "p5");
+eq("a sala do cartão desempata homônimos parecidos", acharAluno({ nome: "Pedro Bernard", inscricao: null, sala: 2 }, turma).inscrito?.id, "p2");
+const semAcerto = acharAluno({ nome: "Pedr Bernrd", inscricao: null }, [...turma, { id: "x", numero: 9, protocolo: "2026-0009", nome: "Joana Prado", sala: 3 }]);
+eq("nome ruim demais: não chuta, mas sugere os parecidos", [semAcerto.inscrito === null || semAcerto.confianca === "parecido", semAcerto.inscrito ? true : semAcerto.alternativas.length > 0], [true, true]);
+
 if (falhas) { console.error(`\n${falhas} falha(s)`); process.exit(1); }
 console.log("\ntudo ok");
