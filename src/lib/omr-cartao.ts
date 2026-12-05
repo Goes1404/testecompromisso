@@ -219,9 +219,9 @@ function tabelasDasVerticais(retas: (Reta & { y1: number; y2: number; xm: number
 /**
  * A faixa entre duas horizontais é uma linha da grade se as linhas de coluna passam
  * por ela: para cada uma das 6 verticais, mede quanto da altura da faixa tem traço
- * escuro (±4 px: a inclinação da coluna, medida num trecho, erra um pouco nas pontas) naquela posição — traço fino ou quadrado pintado por cima dele (a
+ * escuro naquela posição — traço fino ou quadrado pintado por cima dele (a
  * binarização grossa mantém o quadrado pintado escuro). Linha da tabela: ≥ 5 das 6
- * cobertas em 70%.
+ * cobertas em 60%.
  */
 function linhaDeGradeTemColunas(
   esc: Uint8Array, escGrosso: Uint8Array, w: number, h: number, cols: Reta[], yc: number, de: Reta, ate: Reta, xc: number,
@@ -231,9 +231,10 @@ function linhaDeGradeTemColunas(
     const [, ya] = cruzar(c, yc, de, xc), [, yb] = cruzar(c, yc, ate, xc);
     const y0 = Math.max(0, Math.round(ya + 0.2 * (yb - ya))), y1 = Math.min(h - 1, Math.round(yb - 0.2 * (yb - ya)));
     // A reta da coluna foi medida num trecho e erra alguns px nas pontas da tabela
-    // (perspectiva, papel curvo): procura o traço até 8 px para cada lado.
+    // (perspectiva, papel curvo): procura o traço até 14 px para cada lado (a célula tem
+    // ~60 px; a letra impressa fica no meio, longe disso).
     let melhor = 0;
-    for (let s = -8; s <= 8; s++) {
+    for (let s = -14; s <= 14; s++) {
       let tem = 0, total = 0;
       for (let y = y0; y <= y1; y++) {
         total++;
@@ -242,7 +243,7 @@ function linhaDeGradeTemColunas(
       }
       if (total) melhor = Math.max(melhor, tem / total);
     }
-    if (melhor >= 0.8) presentes++;
+    if (melhor >= 0.6) presentes++;
   }
   return presentes >= 5;
 }
@@ -284,6 +285,28 @@ function regularizar(linhas: Reta[]) {
     const alvo = coef[0] + coef[1] * i + coef[2] * i * i;
     if (Math.abs(l.a - alvo) > 0.2 * passo) linhas[i] = { a: alvo, b: l.b, votos: 0 };
   });
+}
+
+/**
+ * A reta horizontal existe de verdade como traço da grade: escuro (±1 px) em ≥ 42%
+ * da largura da tabela, procurando o melhor deslocamento vertical (±5 px) para a reta
+ * toda. Letra escrita à mão num quadro encostado na tabela não atravessa as 5 colunas.
+ */
+function horizontalExiste(
+  esc: Uint8Array, escGrosso: Uint8Array, w: number, h: number, reta: Reta, x1: number, x2: number, xc: number,
+): boolean {
+  let melhor = 0;
+  for (let dy = -5; dy <= 5; dy++) {
+    let tem = 0, total = 0;
+    for (let x = Math.max(0, Math.round(x1)); x <= Math.min(w - 1, Math.round(x2)); x++) {
+      const y = Math.round(reta.a + reta.b * (x - xc)) + dy;
+      if (y < 1 || y >= h - 1) continue;
+      total++;
+      for (let d = -1; d <= 1; d++) { const k = (y + d) * w + x; if (esc[k] || escGrosso[k]) { tem++; break; } }
+    }
+    if (total) melhor = Math.max(melhor, tem / total);
+  }
+  return melhor >= 0.42;
 }
 
 /** Interseção da vertical x = av + bv*(y - yc) com a horizontal y = ah + bh*(x - xc). */
@@ -418,19 +441,25 @@ export function lerGrade(img: ImagemCinza, total?: number, diag?: Record<string,
       return perto.length ? perto.reduce((m, r) => (Math.abs(r.a - alvo) < Math.abs(m.a - alvo) ? r : m)) : { a: alvo, b: ref.b, votos: 0 };
     };
     const temColunas = (de: Reta, ate: Reta) => linhaDeGradeTemColunas(esc, escPreench, w, h, cols, yc, de, ate, (xEsq + xDir) / 2);
+    const xIni = cols[0].a + cols[0].b * 0, xFim = cols[5].a;
+    const linhaReal = (r: Reta) => horizontalExiste(esc, escPreench, w, h, r, xIni + 0.1 * passoCol, xFim - 0.1 * passoCol, (xEsq + xDir) / 2);
     // tira das pontas faixa sem colunas (linha de quadro contada como da tabela)
     while (limpas.length > 2 && !temColunas(limpas[0], limpas[1])) limpas.shift();
     while (limpas.length > 2 && !temColunas(limpas[limpas.length - 2], limpas[limpas.length - 1])) limpas.pop();
+    // Tenta a linha real mais próxima e, se ela for de outra coisa (o quadro do
+    // cabeçalho encostado na tabela), a posição pelo passo.
     for (let n = 0; n < 60 && limpas.length > 1; n++) {
-      const g = limpas[1].a - limpas[0].a;
-      const nova = encaixar(limpas[0].a - g, g, limpas[0]);
-      if (nova.a < 0 || limpas[0].a - nova.a < 0.7 * g || !temColunas(nova, limpas[0])) break;
+      const g = limpas[1].a - limpas[0].a, alvo = limpas[0].a - g;
+      const nova = [encaixar(alvo, g, limpas[0]), { a: alvo, b: limpas[0].b, votos: 0 }]
+        .find((c) => c.a >= 0 && limpas[0].a - c.a >= 0.7 * g && (c.votos > 0 || linhaReal(c)) && temColunas(c, limpas[0]));
+      if (!nova) break;
       limpas.unshift(nova);
     }
     for (let n = 0; n < 60 && limpas.length > 1; n++) {
-      const u = limpas.length - 1, g = limpas[u].a - limpas[u - 1].a;
-      const nova = encaixar(limpas[u].a + g, g, limpas[u]);
-      if (nova.a > h || nova.a - limpas[u].a < 0.7 * g || !temColunas(limpas[u], nova)) break;
+      const u = limpas.length - 1, g = limpas[u].a - limpas[u - 1].a, alvo = limpas[u].a + g;
+      const nova = [encaixar(alvo, g, limpas[u]), { a: alvo, b: limpas[u].b, votos: 0 }]
+        .find((c) => c.a <= h && c.a - limpas[u].a >= 0.7 * g && (c.votos > 0 || linhaReal(c)) && temColunas(limpas[u], c));
+      if (!nova) break;
       limpas.push(nova);
     }
     regularizar(limpas);
