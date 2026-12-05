@@ -137,6 +137,9 @@ export default function CorrecaoPorFotoPage() {
   const [motivosChave, setMotivosChave] = useState<Record<number, string>>({});
   const [cartoes, setCartoes] = useState<Cartao[]>([]);
   const [aberto, setAberto] = useState<string | null>(null);
+  // Foto em tela cheia (para ler o nome escrito à mão sem abrir as respostas).
+  const [fotoGrande, setFotoGrande] = useState<string | null>(null);
+  const [fotoAmpliada, setFotoAmpliada] = useState(false);
   // A lista de inscritos pode chegar DEPOIS de a fila começar (ou de uma releitura
   // com a função antiga em memória): a leitura sempre consulta a versão atual.
   const inscritosRef = useRef<Inscrito[] | null>(null);
@@ -335,6 +338,13 @@ export default function CorrecaoPorFotoPage() {
     setPrevias((p) => ({ ...p, [id]: URL.createObjectURL(f) }));
   };
   useEffect(() => { if (aberto) abrirFoto(aberto); }, [aberto]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (fotoGrande) abrirFoto(fotoGrande); }, [fotoGrande]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!fotoGrande) return;
+    const fechar = (e: KeyboardEvent) => { if (e.key === "Escape") setFotoGrande(null); };
+    window.addEventListener("keydown", fechar);
+    return () => window.removeEventListener("keydown", fechar);
+  }, [fotoGrande]);
   const previasRef = useRef(previas);
   previasRef.current = previas;
   useEffect(() => () => { Object.values(previasRef.current).forEach((u) => URL.revokeObjectURL(u)); }, []);
@@ -837,6 +847,12 @@ export default function CorrecaoPorFotoPage() {
                   </div>
                   <div className="flex items-center justify-between sm:justify-end gap-2 pl-9 sm:pl-0 shrink-0">
                     {correcao && <span className="text-xl font-black tabular-nums">{correcao.acertos}<span className="text-sm text-slate-400">/{correcao.total}</span></span>}
+                    {(c.estado === "lido" || c.estado === "erro") && arquivos.current.has(c.id) && (
+                      <button type="button" onClick={() => { setFotoAmpliada(false); setFotoGrande(c.id); }}
+                        className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold inline-flex items-center gap-1">
+                        <ImageIcon className="h-3.5 w-3.5" /> Ver foto
+                      </button>
+                    )}
                     {c.estado === "lido" && (
                       <button type="button" onClick={() => setAberto(aberto === c.id ? null : c.id)} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold inline-flex items-center gap-1">
                         Respostas <ChevronDown className={`h-3.5 w-3.5 transition-transform ${aberto === c.id ? "rotate-180" : ""}`} />
@@ -875,6 +891,32 @@ export default function CorrecaoPorFotoPage() {
           })}
         </ul>
       </section>
+
+      {fotoGrande && (() => {
+        const c = cartoes.find((x) => x.id === fotoGrande);
+        const url = previas[fotoGrande];
+        return (
+          <div className="fixed inset-0 z-[100] bg-black/85 flex flex-col" role="dialog" aria-label="Foto do cartão" onClick={() => setFotoGrande(null)}>
+            <div className="flex items-center justify-between gap-3 p-3 text-white" onClick={(e) => e.stopPropagation()}>
+              <p className="text-sm font-bold break-words min-w-0">
+                {c?.nomeLido ? <>Nome lido: <span className="text-orange-300">{c.nomeLido}</span></> : "Nome não lido pela IA"}
+                <span className="block text-xs font-normal text-white/60 truncate">{c?.arquivo}</span>
+              </p>
+              <button type="button" onClick={() => setFotoGrande(null)} className="h-9 px-4 rounded-lg bg-white/15 text-sm font-bold shrink-0">Fechar</button>
+            </div>
+            <div className="flex-1 overflow-auto p-2" onClick={(e) => e.stopPropagation()}>
+              {url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={url} alt={`Foto do cartão ${c?.arquivo ?? ""}`} onClick={() => setFotoAmpliada((v) => !v)}
+                  className={fotoAmpliada ? "max-w-none w-[220%] sm:w-[160%] cursor-zoom-out" : "mx-auto max-h-full max-w-full object-contain cursor-zoom-in"} />
+              ) : (
+                <p className="text-sm text-white/80 p-4">A foto não está mais nesta aba (recarregar a página apaga as fotos). Confira no arquivo {c?.arquivo}.</p>
+              )}
+            </div>
+            <p className="text-center text-[11px] text-white/60 pb-2">Toque na foto para ampliar ou reduzir</p>
+          </div>
+        );
+      })()}
 
       <LancarNotas
         chave={chave} prontos={prontos} lancados={lancados} faltaMigration={faltaMigration}
