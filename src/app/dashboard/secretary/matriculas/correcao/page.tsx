@@ -48,6 +48,8 @@ interface Cartao {
   /** Questões (1..N) que a equipe precisa conferir antes de lançar (leitura duvidosa, dupla, branco). */
   revisar?: number[];
   motivos?: Record<number, string>;
+  /** A IA não leu o nome (ex.: sem crédito): a equipe escolhe o aluno olhando a foto. */
+  avisoNome?: string;
 }
 const CHAVE_CACHE = "dash_cache_correcao_simulado";
 // Fotos lidas ao mesmo tempo. Cada leitura leva ~5–10 s no servidor; com 4 de cada vez,
@@ -80,7 +82,7 @@ async function arquivosArrastados(dt: DataTransfer): Promise<File[]> {
   return saida;
 }
 
-async function reduzir(arquivo: File): Promise<string> {
+async function reduzir(arquivo: File, guardarPrevia?: (b: Blob) => void): Promise<string> {
   const url = URL.createObjectURL(arquivo);
   try {
     const img = await new Promise<HTMLImageElement>((ok, falha) => {
@@ -91,6 +93,16 @@ async function reduzir(arquivo: File): Promise<string> {
     const c = document.createElement("canvas");
     c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
     c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+    // Cópia menor, só na memória, para a equipe ver a foto depois: o arquivo
+    // original pode deixar de abrir (no celular, o seletor de fotos solta o arquivo).
+    if (guardarPrevia) {
+      const kp = Math.min(1, 1600 / Math.max(c.width, c.height));
+      const p = document.createElement("canvas");
+      p.width = Math.round(c.width * kp); p.height = Math.round(c.height * kp);
+      p.getContext("2d")!.drawImage(c, 0, 0, p.width, p.height);
+      const blob = await new Promise<Blob | null>((ok) => p.toBlob(ok, "image/jpeg", 0.8));
+      if (blob) guardarPrevia(blob);
+    }
     return c.toDataURL("image/jpeg", 0.9);
   } finally {
     URL.revokeObjectURL(url);
@@ -118,7 +130,7 @@ async function ler(image: string, tipo: "gabarito" | "aluno", total?: number) {
   if (!r.ok) throw new Error(j.error || "Não deu para ler esta foto.");
   return j as {
     nome: string | null; inscricao: string | null; respostas: Marca[]; legivel: boolean; observacao: string | null;
-    revisar?: number[]; motivos?: Record<number, string>; refazer?: boolean;
+    revisar?: number[]; motivos?: Record<number, string>; refazer?: boolean; avisoNome?: string | null;
   };
 }
 
@@ -146,6 +158,8 @@ export default function CorrecaoPorFotoPage() {
   inscritosRef.current = inscritos;
   const fila = useRef<{ id: string; file: File }[]>([]);
   const ativos = useRef(0);
+  // Cópia reduzida de cada foto (só na memória da aba) para o "Ver foto".
+  const copias = useRef(new Map<string, Blob>());
   // As fotos ficam só na memória desta aba (nunca no sessionStorage nem no servidor):
   // servem para tentar de novo e para a equipe olhar a foto na hora de conferir.
   const arquivos = useRef(new Map<string, File>());
@@ -257,13 +271,13 @@ export default function CorrecaoPorFotoPage() {
       ativos.current++;
       (async () => {
         try {
-          const r = await ler(await reduzir(item.file), "aluno", chave?.length);
+          const r = await ler(await reduzir(item.file, (b) => { copias.current.set(item.id, b); }), "aluno", chave?.length);
           const achado = acharAluno({ nome: r.nome, inscricao: r.inscricao }, inscritosRef.current ?? []);
           const avisoSuspeita = leituraSuspeita(r.respostas);
           atualizar(item.id, {
             estado: "lido", nomeLido: r.nome, inscricaoLida: r.inscricao, respostas: r.respostas,
             inscritoId: achado.inscrito?.id ?? null, confianca: achado.confianca, alternativas: achado.alternativas.map((a) => a.id),
-            revisar: r.revisar ?? [], motivos: r.motivos ?? {},
+            revisar: r.revisar ?? [], motivos: r.motivos ?? {}, avisoNome: r.avisoNome ?? undefined,
             // Leituras que discordam demais = a foto inteira é suspeita (linhas trocadas).
             suspeito: !!avisoSuspeita || !!r.refazer,
             erro: avisoSuspeita ?? (r.refazer ? r.observacao ?? "Foto difícil de ler: tire outra ou lance à mão." : undefined),
@@ -322,18 +336,18 @@ export default function CorrecaoPorFotoPage() {
 
   const tirarCartao = (id: string) => {
     setCartoes((cs) => cs.filter((x) => x.id !== id));
-    arquivos.current.delete(id);
+    arquivos.current.delete(id); copias.current.delete(id);
     setPrevias((p) => { if (p[id]) URL.revokeObjectURL(p[id]); const { [id]: _, ...resto } = p; void _; return resto; });
   };
 
   const limparTudo = () => {
-    setCartoes([]); fila.current = []; arquivos.current.clear(); loteTotal.current = 0;
+    setCartoes([]); fila.current = []; arquivos.current.clear(); copias.current.clear(); loteTotal.current = 0;
     setPrevias((p) => { Object.values(p).forEach((u) => URL.revokeObjectURL(u)); return {}; });
   };
 
   // Foto do cartão para conferir: só existe enquanto a aba guarda o arquivo.
   const abrirFoto = (id: string) => {
-    const f = arquivos.current.get(id);
+    const f = copias.current.get(id) ?? arquivos.current.get(id);
     if (!f || previas[id]) return;
     setPrevias((p) => ({ ...p, [id]: URL.createObjectURL(f) }));
   };
@@ -768,6 +782,11 @@ export default function CorrecaoPorFotoPage() {
           </div>
         )}
 
+        {cartoes.some((c) => c.avisoNome) && (
+          <p className="mb-3 rounded-xl border border-red-200 bg-red-50 text-red-700 p-3 text-xs font-bold">
+            A leitura dos nomes está fora do ar: {cartoes.find((c) => c.avisoNome)?.avisoNome} Use <span className="underline">Ver foto</span> para ler o nome e escolha o aluno na lista.
+          </p>
+        )}
         <ul className="divide-y divide-slate-100 dark:divide-slate-800">
           {linhasVisiveis.map(({ c, inscrito, correcao }) => {
             const repetido = inscrito && (repetidos.get(inscrito.id) ?? 0) > 1;
@@ -809,9 +828,9 @@ export default function CorrecaoPorFotoPage() {
                           </select>
                         </div>
                       ) : c.estado === "erro" ? <p className="text-sm font-bold text-red-600">{c.erro}</p> : <p className="text-sm text-slate-500">Lendo a foto…</p>}
-                      {c.estado === "lido" && (c.confianca === "parecido" || repetido || c.erro || c.suspeito) && (
+                      {c.estado === "lido" && (c.confianca === "parecido" || repetido || c.erro || c.suspeito || (c.avisoNome && !c.inscritoId)) && (
                         <p className={`text-xs font-bold mt-1 break-words ${c.suspeito ? "text-red-600" : "text-amber-700"}`}>
-                          {repetido ? "Este aluno aparece em mais de um cartão. " : ""}{c.confianca === "parecido" ? "Nome parecido: confira. " : ""}{c.erro ?? ""}
+                          {repetido ? "Este aluno aparece em mais de um cartão. " : ""}{c.confianca === "parecido" ? "Nome parecido: confira. " : ""}{c.avisoNome && !c.inscritoId ? `${c.avisoNome} ` : ""}{c.erro ?? ""}
                           {c.confianca === "parecido" && inscrito && (
                             <button type="button" onClick={() => atualizar(c.id, { confianca: "nome" })} className="ml-1 underline underline-offset-2 text-emerald-700">
                               É este aluno mesmo
@@ -847,7 +866,7 @@ export default function CorrecaoPorFotoPage() {
                   </div>
                   <div className="flex items-center justify-between sm:justify-end gap-2 pl-9 sm:pl-0 shrink-0">
                     {correcao && <span className="text-xl font-black tabular-nums">{correcao.acertos}<span className="text-sm text-slate-400">/{correcao.total}</span></span>}
-                    {(c.estado === "lido" || c.estado === "erro") && arquivos.current.has(c.id) && (
+                    {(c.estado === "lido" || c.estado === "erro") && (copias.current.has(c.id) || arquivos.current.has(c.id)) && (
                       <button type="button" onClick={() => { setFotoAmpliada(false); setFotoGrande(c.id); }}
                         className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold inline-flex items-center gap-1">
                         <ImageIcon className="h-3.5 w-3.5" /> Ver foto

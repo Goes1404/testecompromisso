@@ -48,6 +48,8 @@ export interface ResultadoDaLeitura extends Consenso {
   inscricao: string | null;
   legivel: boolean;
   observacao: string | null;
+  /** Preenchido quando a IA falhou ao ler o nome (ex.: sem crédito): a tela avisa em vez de calar. */
+  avisoNome: string | null;
 }
 
 /** Schema fixo de cada leitura: uma entrada por questão, sem texto solto. */
@@ -213,7 +215,13 @@ export async function lerCartao(
 
   // Uma chamada que falha não derruba a leitura: com a grade, a IA é só conferência.
   const seguro = (p: Promise<string>) => (comGrade ? p.catch(() => "{}") : p);
-  const [cabBruto, folhaBruta, ...partesBrutas] = await Promise.all([seguro(cabecalho), seguro(folha), ...partes]);
+  // Mas a falha da leitura do NOME não pode ser calada: sem ela, a tela só dizia
+  // "não achei o aluno" e ninguém sabia que a IA estava fora (ex.: sem crédito).
+  let falhaDoNome: unknown = null;
+  const cabecalhoAnotado = comGrade && tipo !== "gabarito"
+    ? cabecalho.catch((e) => { falhaDoNome = e ?? new Error("falha"); return "{}"; })
+    : seguro(cabecalho);
+  const [cabBruto, folhaBruta, ...partesBrutas] = await Promise.all([cabecalhoAnotado, seguro(folha), ...partes]);
   const cab = json(cabBruto) as Record<string, unknown>;
   const leituraFolha: MapaDeLeitura = itensDaIA(json(folhaBruta));
 
@@ -243,8 +251,17 @@ export async function lerCartao(
     texto(cab.observacao),
   ].filter(Boolean);
 
+  const f = falhaDoNome as { status?: number; code?: string } | null;
+  const semCredito = !!f && (f.status === 429 || f.code === "insufficient_quota" || f.code === "credit_balance_exhausted");
+  const avisoNome = f
+    ? semCredito
+      ? "A IA que lê o nome está sem crédito (OpenAI). As respostas foram lidas, mas o aluno precisa ser escolhido olhando a foto."
+      : "A IA não conseguiu ler o nome desta foto. Escolha o aluno olhando a foto."
+    : null;
+
   return {
     ...consenso,
+    avisoNome,
     metodo: comGrade ? "grade" : "ia",
     nome: tipo === "gabarito" ? null : texto(cab.nome),
     inscricao: tipo === "gabarito" ? null : texto(cab.inscricao),

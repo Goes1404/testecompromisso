@@ -169,6 +169,11 @@ function erradasCaladas(r: ResultadoDaGrade, verdade: (string | null)[]): number
   const falha: ModeloDeVisao = async () => { throw new Error("rede"); };
   const semIA = await lerCartao({ image: dataUrl, tipo: "aluno", total: 50 }, falha);
   ok(semIA.metodo === "grade" && semIA.respostas.filter((m, i) => m === RESP[i]).length >= 49, "lerCartao: IA fora do ar, a grade ainda lê");
+  ok(!!semIA.avisoNome && semIA.nome === null, "lerCartao: IA fora do ar avisa que o nome não foi lido (não cala)", String(semIA.avisoNome));
+  const semCredito: ModeloDeVisao = async () => { throw Object.assign(new Error("429"), { status: 429, code: "insufficient_quota" }); };
+  const semCred = await lerCartao({ image: dataUrl, tipo: "aluno", total: 50 }, semCredito);
+  ok(/sem crédito/.test(semCred.avisoNome ?? "") && semCred.respostas.filter((m, i) => m === RESP[i]).length >= 49, "lerCartao: sem crédito da OpenAI diz isso e a grade ainda lê", String(semCred.avisoNome));
+  ok(r.avisoNome === null, "lerCartao: IA no ar, sem aviso de nome");
 
   // resultadoDaGrade: a grade decide sozinha
   const rg = resultadoDaGrade(grade([nit("A"), meia("B"), { m: "*", f: [0.9, 0.9, 0, 0, 0], c: "baixa" }, { m: null, f: [0, 0, 0, 0, 0] },

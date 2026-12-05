@@ -57,6 +57,7 @@ export async function POST(req: Request) {
       legivel: r.legivel,
       observacao: r.observacao,
       metodo: r.metodo,
+      avisoNome: r.avisoNome,
     });
   } catch (e) {
     return respostaFalhaIA("simulado-ler-cartao", e);
