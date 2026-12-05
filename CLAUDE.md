@@ -701,6 +701,15 @@ Migration `20261116120000_matriculas_2027.sql`.
     conferência (`LIMITE_DE_DUVIDAS`) = foto ruim, cartão inteiro para conferir. `combinarGradeEIA()`
     continua no código (testado) caso volte a ser preciso. ⚠️ Notas lançadas antes de 04/12 à noite
     saíram da leitura só por IA (ex.: 11/50 num cartão de 31/50): **relançar**.
+    **Coluna pintada quebrava a grade (04/12, 2º lote: 276 de ~300 em dúvida):** quando o aluno pinta
+    a mesma letra várias vezes seguidas, o traço fino da linha de coluna some ali e a tabela achada
+    ficava curta (47–48 linhas em vez de 50, ou a tabela da direita nem era achada) → recusa → IA.
+    Agora: (1) o grupo de 6 colunas tolera UMA linha quebrada; (2) a tabela se estende linha a linha
+    enquanto a faixa nova tem as linhas de coluna (`linhaDeGradeTemColunas`: ≥5 de 6, traço fino OU
+    quadrado pintado por cima, procurando ±8 px) — cabeçalho e "Atenção" não têm e param; (3)
+    `regularizar()` ajusta as linhas a um ritmo de grau 2 e corrige a que destoa >20% do passo (uma
+    borda de quadrado tomada por linha deslocava uma questão). 3 cartões do lote real (fixtures
+    `real-02..04`, fora do git): 50/50 cada, em todas as 10 variações de foto.
 
 12. **Notas lançadas: link público e plataforma** (23/11, migration
     `20261123120000_simulado_resultados.sql`). O passo 3 da correção por foto ("Lançar notas",

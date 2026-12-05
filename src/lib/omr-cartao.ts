@@ -187,7 +187,10 @@ function tabelasDasVerticais(retas: (Reta & { y1: number; y2: number; xm: number
         grupo.push(perto.reduce((m, r) => (r.votos > m.votos ? r : m)));
       }
       if (grupo.length < 6) continue;
-      const y1 = Math.max(...grupo.map((g) => g.y1)), y2 = Math.min(...grupo.map((g) => g.y2));
+      // Trecho comum, tolerando UMA linha quebrada: uma coluna inteira pintada
+      // (várias respostas "C" seguidas) apaga o traço fino daquela linha por um tempo.
+      const ys1 = grupo.map((g) => g.y1).sort((a, b) => b - a), ys2 = grupo.map((g) => g.y2).sort((a, b) => a - b);
+      const y1 = ys1[1], y2 = ys2[1];
       if (y2 - y1 < passo * 3) continue;
       // Colunas de um cartão têm larguras parecidas.
       const gaps = grupo.slice(1).map((g, k) => g.a - grupo[k].a);
@@ -211,6 +214,76 @@ function tabelasDasVerticais(retas: (Reta & { y1: number; y2: number; xm: number
     escolhidos.push(c.grupo);
   }
   return escolhidos;
+}
+
+/**
+ * A faixa entre duas horizontais é uma linha da grade se as linhas de coluna passam
+ * por ela: para cada uma das 6 verticais, mede quanto da altura da faixa tem traço
+ * escuro (±4 px: a inclinação da coluna, medida num trecho, erra um pouco nas pontas) naquela posição — traço fino ou quadrado pintado por cima dele (a
+ * binarização grossa mantém o quadrado pintado escuro). Linha da tabela: ≥ 5 das 6
+ * cobertas em 70%.
+ */
+function linhaDeGradeTemColunas(
+  esc: Uint8Array, escGrosso: Uint8Array, w: number, h: number, cols: Reta[], yc: number, de: Reta, ate: Reta, xc: number,
+): boolean {
+  let presentes = 0;
+  for (const c of cols) {
+    const [, ya] = cruzar(c, yc, de, xc), [, yb] = cruzar(c, yc, ate, xc);
+    const y0 = Math.max(0, Math.round(ya + 0.2 * (yb - ya))), y1 = Math.min(h - 1, Math.round(yb - 0.2 * (yb - ya)));
+    // A reta da coluna foi medida num trecho e erra alguns px nas pontas da tabela
+    // (perspectiva, papel curvo): procura o traço até 8 px para cada lado.
+    let melhor = 0;
+    for (let s = -8; s <= 8; s++) {
+      let tem = 0, total = 0;
+      for (let y = y0; y <= y1; y++) {
+        total++;
+        const x = Math.round(c.a + c.b * (y - yc)) + s;
+        for (let d = -1; d <= 1; d++) if (x + d >= 0 && x + d < w && (esc[y * w + x + d] || escGrosso[y * w + x + d])) { tem++; break; }
+      }
+      if (total) melhor = Math.max(melhor, tem / total);
+    }
+    if (melhor >= 0.8) presentes++;
+  }
+  return presentes >= 5;
+}
+
+
+/**
+ * As linhas de uma tabela seguem um ritmo: o espaçamento muda devagar (perspectiva).
+ * Ajusta posição = a + b·i + c·i² às linhas achadas (2 passadas, sem as que destoam) e
+ * põe no lugar do ajuste toda linha a mais de 20% do passo dele. Sem isso, a borda de
+ * um quadrado pintado tomada por linha (e a linha de verdade descartada por estar
+ * perto demais dela) desloca uma questão para a linha de baixo.
+ */
+function regularizar(linhas: Reta[]) {
+  const n = linhas.length;
+  if (n < 6) return;
+  const passo = (linhas[n - 1].a - linhas[0].a) / (n - 1);
+  let usar = linhas.map(() => true);
+  let coef = [linhas[0].a, passo, 0];
+  for (let passada = 0; passada < 3; passada++) {
+    // mínimos quadrados de grau 2 (equações normais 3×3)
+    const S = Array.from({ length: 3 }, () => [0, 0, 0, 0]);
+    linhas.forEach((l, i) => {
+      if (!usar[i]) return;
+      const v = [1, i, i * i];
+      for (let r = 0; r < 3; r++) { for (let c = 0; c < 3; c++) S[r][c] += v[r] * v[c]; S[r][3] += v[r] * l.a; }
+    });
+    for (let c = 0; c < 3; c++) {
+      let piv = c;
+      for (let r = c + 1; r < 3; r++) if (Math.abs(S[r][c]) > Math.abs(S[piv][c])) piv = r;
+      [S[c], S[piv]] = [S[piv], S[c]];
+      if (Math.abs(S[c][c]) < 1e-9) return;
+      for (let r = 0; r < 3; r++) if (r !== c) { const f = S[r][c] / S[c][c]; for (let k = c; k < 4; k++) S[r][k] -= f * S[c][k]; }
+    }
+    coef = [S[0][3] / S[0][0], S[1][3] / S[1][1], S[2][3] / S[2][2]];
+    usar = linhas.map((l, i) => Math.abs(l.a - (coef[0] + coef[1] * i + coef[2] * i * i)) <= 0.2 * passo);
+  }
+  if (usar.filter(Boolean).length < n * 0.7) return; // ritmo não confiável: deixa como está
+  linhas.forEach((l, i) => {
+    const alvo = coef[0] + coef[1] * i + coef[2] * i * i;
+    if (Math.abs(l.a - alvo) > 0.2 * passo) linhas[i] = { a: alvo, b: l.b, votos: 0 };
+  });
 }
 
 /** Interseção da vertical x = av + bv*(y - yc) com a horizontal y = ah + bh*(x - xc). */
@@ -333,19 +406,34 @@ export function lerGrade(img: ImagemCinza, total?: number, diag?: Record<string,
       }
       limpas.push(linhas[i]);
     }
-    // Borda de cima/de baixo que não apareceu (sombra, foto cortando rente, quadro
-    // encostado): as colunas dizem até onde a tabela vai; completa com o passo local.
-    const topo = y1 + 8, base = y2 - 8;
-    for (let n = 0; n < 3 && limpas.length > 1; n++) {
+    // A tabela vai até onde as 6 linhas de coluna vão. Pintar várias vezes a mesma
+    // coluna quebra o traço vertical e encurta a tabela achada pelo Hough; então
+    // estende uma linha de cada vez, para cima e para baixo, enquanto a faixa nova
+    // tiver as linhas de coluna (≥ 5 das 6). Quadro do cabeçalho e texto de
+    // "Atenção" não têm, e param a extensão. Encaixa na linha horizontal real
+    // mais próxima, se houver.
+    const horizTodas = hough(horiz, w, h, false, { x1: xEsq, x2: xDir, y1: 0, y2: h }, Math.round(largura * 0.45), Math.max(4, Math.round(passoCol * 0.2)), 0.1, bH);
+    const encaixar = (alvo: number, g: number, ref: Reta): Reta => {
+      const perto = horizTodas.filter((r) => Math.abs(r.a - alvo) <= 0.3 * g);
+      return perto.length ? perto.reduce((m, r) => (Math.abs(r.a - alvo) < Math.abs(m.a - alvo) ? r : m)) : { a: alvo, b: ref.b, votos: 0 };
+    };
+    const temColunas = (de: Reta, ate: Reta) => linhaDeGradeTemColunas(esc, escPreench, w, h, cols, yc, de, ate, (xEsq + xDir) / 2);
+    // tira das pontas faixa sem colunas (linha de quadro contada como da tabela)
+    while (limpas.length > 2 && !temColunas(limpas[0], limpas[1])) limpas.shift();
+    while (limpas.length > 2 && !temColunas(limpas[limpas.length - 2], limpas[limpas.length - 1])) limpas.pop();
+    for (let n = 0; n < 60 && limpas.length > 1; n++) {
       const g = limpas[1].a - limpas[0].a;
-      if (limpas[0].a - topo <= 0.6 * g) break;
-      limpas.unshift({ a: limpas[0].a - g, b: limpas[0].b, votos: 0 });
+      const nova = encaixar(limpas[0].a - g, g, limpas[0]);
+      if (nova.a < 0 || limpas[0].a - nova.a < 0.7 * g || !temColunas(nova, limpas[0])) break;
+      limpas.unshift(nova);
     }
-    for (let n = 0; n < 3 && limpas.length > 1; n++) {
+    for (let n = 0; n < 60 && limpas.length > 1; n++) {
       const u = limpas.length - 1, g = limpas[u].a - limpas[u - 1].a;
-      if (base - limpas[u].a <= 0.6 * g) break;
-      limpas.push({ a: limpas[u].a + g, b: limpas[u].b, votos: 0 });
+      const nova = encaixar(limpas[u].a + g, g, limpas[u]);
+      if (nova.a > h || nova.a - limpas[u].a < 0.7 * g || !temColunas(limpas[u], nova)) break;
+      limpas.push(nova);
     }
+    regularizar(limpas);
     if (diag) (diag.tabelas ??= [] as unknown[]) && (diag.tabelas as unknown[]).push({ cols: cols.map((c) => Math.round(c.a)), y1, y2, cruas: linhas.map((l) => [Math.round(l.a), l.votos]), passo, limpas: limpas.map((l) => Math.round(l.a)) });
     tabelas.push({ cols, linhas: limpas, xc: (xEsq + xDir) / 2 });
   }
