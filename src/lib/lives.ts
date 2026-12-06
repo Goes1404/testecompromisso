@@ -65,9 +65,11 @@ export function idDoYoutube(entrada: string | null | undefined): string | null {
  * Endereço do player embutido. O id é revalidado aqui de propósito: ele vem do
  * banco, e o banco aceita qualquer texto na coluna.
  */
-export function urlDoPlayer(id: string | null | undefined): string | null {
+export function urlDoPlayer(id: string | null | undefined, inicioS?: number | null): string | null {
   if (!id || !ID_DE_VIDEO.test(id)) return null;
-  return `https://www.youtube.com/embed/${id}?rel=0&playsinline=1`;
+  // `start` só para gravação: pula para o minuto em que a aula começou no vídeo do dia.
+  const inicio = inicioS && Number.isFinite(inicioS) && inicioS > 0 ? `&start=${Math.floor(inicioS)}` : "";
+  return `https://www.youtube.com/embed/${id}?rel=0&playsinline=1${inicio}`;
 }
 
 /** Link para abrir a aula no app do YouTube, para quem preferir. */
@@ -155,6 +157,50 @@ export function inicioDaJanelaDaAgenda(agora: Date = new Date()): string {
  * dependia de alguém mandar o link.
  */
 export const DIAS_DA_GRAVACAO = 30;
+
+/** Biblioteca de todas as aulas gravadas (sem prazo). A lista do dia a dia só mostra as recentes. */
+export const LINK_DAS_GRAVADAS = '/dashboard/live/gravadas';
+
+/**
+ * Aula gravada = encerrada, com vídeo válido do YouTube e que já começou. Sem prazo
+ * (decisão de 06/12): a biblioteca guarda tudo; só a lista do dia a dia (`estaNasGravadas`)
+ * mostra as dos últimos `DIAS_DA_GRAVACAO` dias.
+ */
+export function ehGravada(
+  live: { status: string | null; start_time: string | null; youtube_id?: string | null },
+  agora: Date = new Date(),
+): boolean {
+  if (live.status !== 'completed' || !idDoYoutube(live.youtube_id ?? null) || !live.start_time) return false;
+  const inicio = new Date(live.start_time).getTime();
+  return !Number.isNaN(inicio) && inicio <= agora.getTime();
+}
+
+/**
+ * Em que segundo do vídeo a aula começa. No aulão de sábado várias aulas (uma linha em
+ * `lives` cada) dividem o MESMO vídeo contínuo; sem isto, toda gravação tocaria o dia
+ * desde o começo. O vídeo "começa" na primeira aula do sinal (`no_ar_desde`, ou o
+ * horário marcado) e cada aula entra `inicio − primeira` segundos depois. É uma
+ * estimativa: se a transmissão ligou antes da primeira aula, o aluno chega um pouco
+ * adiantado e volta a barra. Aula sozinha no vídeo, ou a primeira dele, começa do 0.
+ */
+export function inicioNaGravacao(
+  live: { id: string; start_time: string | null; no_ar_desde?: string | null; youtube_id?: string | null },
+  irmas: { id: string; start_time: string | null; no_ar_desde?: string | null; youtube_id?: string | null }[],
+): number {
+  const quando = (l: { start_time: string | null; no_ar_desde?: string | null }) => {
+    const t = new Date((l.no_ar_desde || l.start_time) ?? '').getTime();
+    return Number.isNaN(t) ? null : t;
+  };
+  const meu = quando(live);
+  if (meu === null || !live.youtube_id) return 0;
+  const mesmoDia = irmas
+    .filter((l) => l.youtube_id === live.youtube_id)
+    .map(quando)
+    .filter((t): t is number => t !== null && Math.abs(t - meu) <= 16 * HORA);
+  if (mesmoDia.length < 2) return 0;
+  const segundos = Math.round((meu - Math.min(...mesmoDia, meu)) / 1000);
+  return segundos >= 60 ? segundos : 0;
+}
 
 export function estaNasGravadas(
   live: { status: string | null; start_time: string | null; youtube_id?: string | null },

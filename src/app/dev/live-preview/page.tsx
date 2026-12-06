@@ -10,6 +10,7 @@
 import { notFound, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { ListaDeAulas } from "@/components/live/ListaDeAulas";
+import { BibliotecaDeGravadas } from "@/components/live/BibliotecaDeGravadas";
 import { PainelDoTermometro } from "@/components/live/TermometroDaTurma";
 import { SalaDoAluno } from "@/components/live/SalaDoAluno";
 import { ChatAoVivo } from "@/components/live/ChatAoVivo";
@@ -116,6 +117,15 @@ function Telas() {
   const tela = useSearchParams().get("tela") ?? "lista";
   const nada = () => {};
 
+  if (tela === "gravadas") {
+    const exemplo = [
+      { id: "1", title: "Matemática · Função do 1º grau", teacher_name: "Prof. Marcos", start_time: "2026-12-05T08:00:00" },
+      { id: "2", title: "Português · Interpretação de texto", teacher_name: "Profa. Jota", start_time: "2026-12-05T09:30:00" },
+      { id: "3", title: "Ciências · Ecologia", teacher_name: "Profa. Ana", start_time: "2026-11-28T08:00:00" },
+      { id: "4", title: "História · Brasil República", teacher_name: "Prof. Caio", start_time: "2026-10-24T10:00:00" },
+    ];
+    return <div className="p-4 max-w-2xl mx-auto"><BibliotecaDeGravadas aulas={exemplo} carregando={false} busca="" onBusca={() => {}} /></div>;
+  }
   if (tela === "lista") return <div className="p-4 max-w-2xl mx-auto"><ListaDeAulas aulas={AULAS} carregando={false} /></div>;
 
   if (tela === "sala-gravada") {

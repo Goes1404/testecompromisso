@@ -16,6 +16,8 @@ export type AulaNaTela = {
   youtube_id?: string | null;
   meet_link?: string | null;
   turmas?: string[] | null;
+  /** Só gravação: segundo do vídeo do dia em que esta aula começa (calculado na página). */
+  inicio_na_gravacao_s?: number | null;
 };
 
 type Aba = "chat" | "duvida" | "info";
@@ -212,7 +214,7 @@ export function SalaDoAluno({
         </header>
 
         {temVideo ? (
-          <PlayerDoYoutube videoId={aula.youtube_id} titulo={aula.title || "Aula ao vivo"} telaCheia={cinema} />
+          <PlayerDoYoutube videoId={aula.youtube_id} titulo={aula.title || "Aula ao vivo"} telaCheia={cinema} inicioS={encerrada ? aula.inicio_na_gravacao_s : null} />
         ) : (
           <PalcoDeEspera status={aula.status} inicio={aula.start_time} meetLink={meetLink} />
         )}

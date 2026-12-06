@@ -13,7 +13,7 @@ import { SalaCarregando, SalaDoAluno } from "@/components/live/SalaDoAluno";
 import { ChatDoYoutube } from "@/components/live/ChatDoYoutube";
 import { ChatDaAula } from "@/components/live/ChatDaAula";
 import { chaveDoCache, gravarCache, lerCache } from "@/lib/cache-da-sessao";
-import { limiteDaProximaDoSinal } from "@/lib/lives";
+import { inicioNaGravacao, limiteDaProximaDoSinal } from "@/lib/lives";
 
 /** A sala guardada vale por 6 h (uma aula longa e o intervalo). */
 const VALIDADE_DA_SALA_MS = 6 * 3_600_000;
@@ -53,7 +53,20 @@ export default function StudentLivePage({ params }: { params: Promise<{ id: stri
           .single();
 
         if (error) throw error;
-        setLive(data);
+        // Gravação do aulão: várias aulas dividem o mesmo vídeo; descobre em que
+        // segundo esta começa (só olha as aulas do mesmo vídeo, nas 16 h em volta).
+        if (data?.status === 'completed' && data.youtube_id && data.start_time) {
+          const t = new Date(data.start_time).getTime();
+          const { data: irmas } = await supabase
+            .from('lives')
+            .select('id, start_time, no_ar_desde, youtube_id')
+            .eq('youtube_id', data.youtube_id)
+            .gte('start_time', new Date(t - 16 * 3_600_000).toISOString())
+            .lte('start_time', new Date(t + 16 * 3_600_000).toISOString());
+          setLive({ ...data, inicio_na_gravacao_s: inicioNaGravacao(data, irmas ?? []) });
+        } else {
+          setLive(data);
+        }
 
       } catch (error: any) {
         console.error("Erro ao carregar live:", error);

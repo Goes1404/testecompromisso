@@ -445,6 +445,13 @@ da ordem.
     `DIAS_DA_GRAVACAO` (30) dias, numa seção "Gravadas" (`estaNasGravadas()`), e a sala toca
     o vídeo. O YouTube guarda a transmissão no mesmo id. Sem vídeo (aula só pelo Meet) não
     há o que rever, e ela some como antes.
+    **Sem prazo (06/12):** a regra acima ficou só para a lista do dia a dia (`estaNasGravadas()`, 30 dias).
+    Toda encerrada com vídeo fica na biblioteca `/dashboard/live/gravadas` (`ehGravada()`, busca por aula/
+    professor, agrupada por mês, paginada por `carregarTudo()`), com link no fim da lista. A turma continua
+    sendo a RLS (`pode_ver_live`). **No aulão de sábado várias aulas dividem o mesmo vídeo**: a sala calcula
+    `inicioNaGravacao()` (segundo em que a aula começa = `no_ar_desde` ou horário dela menos o da primeira
+    aula do mesmo `youtube_id` nas 16 h em volta) e o player abre com `&start=`. É estimativa: se a
+    transmissão ligou antes da primeira aula, o aluno volta a barra. Prova: `scripts/test-lives.ts`.
 24. **Aviso de aula sem link** (17/10): `pg_cron` (`aula-sem-link`, a cada 5 min) chama
     `/api/cron/aula-sem-link`, que pega `lives_sem_link_para_avisar()` (agendada, começa em
     até 15 min ou atrasou até 10, sem YouTube nem Meet) e avisa por push + sininho o

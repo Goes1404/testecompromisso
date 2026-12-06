@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ChevronRight, Clapperboard, Play, Radio, Tv } from "lucide-react";
-import { quandoE, rotuloDasTurmas } from "@/lib/lives";
+import { LINK_DAS_GRAVADAS, quandoE, rotuloDasTurmas } from "@/lib/lives";
 import type { AulaNaTela } from "./SalaDoAluno";
 import { CARTAO, Rotulo, SeloDeStatus } from "./pecas";
 
@@ -140,6 +140,22 @@ export function ListaDeAulas({ aulas, carregando }: { aulas: Aula[]; carregando:
             </section>
           )}
         </>
+      )}
+
+      {!carregando && (
+        <Link
+          href={LINK_DAS_GRAVADAS}
+          className={`${CARTAO} flex items-center gap-3 p-3 transition-colors hover:border-white/20 active:scale-[0.99] touch-manipulation`}
+        >
+          <div className="h-10 w-10 shrink-0 rounded-xl bg-orange-500/10 text-orange-400 flex items-center justify-center">
+            <Clapperboard className="h-5 w-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-black italic text-white leading-snug">Todas as aulas gravadas</p>
+            <p className="text-[11px] font-semibold text-white/50 leading-snug">Busque por aula ou professor, de qualquer mês.</p>
+          </div>
+          <ChevronRight className="h-4 w-4 text-white/30 shrink-0" />
+        </Link>
       )}
     </div>
   );

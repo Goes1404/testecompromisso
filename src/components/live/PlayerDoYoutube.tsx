@@ -18,9 +18,12 @@ export function PlayerDoYoutube({
   videoId,
   titulo,
   telaCheia = false,
+  inicioS,
 }: {
   videoId: string | null | undefined;
   titulo: string;
+  /** Gravação: segundo do vídeo em que esta aula começa (ver `inicioNaGravacao`). */
+  inicioS?: number | null;
   /**
    * Modo tela cheia da sala (`SalaDoAluno`): o vídeo ocupa o pai inteiro, sem
    * cartão. A árvore é a MESMA dos dois jeitos (só as classes mudam) para o
@@ -28,7 +31,7 @@ export function PlayerDoYoutube({
    */
   telaCheia?: boolean;
 }) {
-  const src = urlDoPlayer(videoId);
+  const src = urlDoPlayer(videoId, inicioS);
   const link = linkDoVideo(videoId);
   if (!src || !link) return null;
 

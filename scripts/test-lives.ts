@@ -13,6 +13,8 @@ import {
   linkExternoSeguro,
   estaNaAgenda,
   estaNasGravadas,
+  ehGravada,
+  inicioNaGravacao,
   avisoDeAulaSemLink,
   proximoStatus,
   normalizarSala,
@@ -212,6 +214,27 @@ eq('remarcar 1 h depois leva o fim junto',
 eq('remarcar para antes também', fimRemarcado({ start_time: '2026-10-31T11:40:00.000Z', termina_em: '2026-10-31T12:15:00.000Z' }, '2026-10-31T11:00:00.000Z'),
   '2026-10-31T11:35:00.000Z');
 eq('aula do professor (sem fim) não ganha fim', fimRemarcado({ start_time: '2026-10-31T11:00:00.000Z', termina_em: null }, '2026-10-31T12:00:00.000Z'), null);
+
+// ── Gravadas sem prazo e início de cada aula no vídeo do dia (06/12) ───────────
+const velha = new Date(agora.getTime() - 90 * 86_400_000).toISOString();
+eq('biblioteca: gravada de 90 dias atrás continua gravada', ehGravada({ status: 'completed', start_time: velha, youtube_id: VID }, agora), true);
+eq('biblioteca: sem vídeo não é gravada', ehGravada({ status: 'completed', start_time: velha, youtube_id: null }, agora), false);
+eq('biblioteca: agendada e no ar não são gravadas', [ehGravada({ status: 'scheduled', start_time: velha, youtube_id: VID }, agora), ehGravada({ status: 'live', start_time: velha, youtube_id: VID }, agora)], [false, false]);
+eq('biblioteca: aula do futuro não é gravada', ehGravada({ status: 'completed', start_time: new Date(agora.getTime() + 3_600_000).toISOString(), youtube_id: VID }, agora), false);
+eq('lista do dia a dia continua com o prazo de 30 dias', estaNasGravadas({ status: 'completed', start_time: velha, youtube_id: VID }, agora), false);
+
+const t0 = Date.parse('2026-11-28T11:00:00.000Z');
+const aulaDe = (id: string, minutos: number) => ({ id, start_time: new Date(t0 + minutos * 60_000).toISOString(), no_ar_desde: null as string | null, youtube_id: VID });
+const sabado = [aulaDe('a1', 0), aulaDe('a2', 60), aulaDe('a3', 150)];
+eq('início: a 1ª aula do vídeo começa do 0', inicioNaGravacao(sabado[0], sabado), 0);
+eq('início: a 2ª entra 1 h depois (3600 s)', inicioNaGravacao(sabado[1], sabado), 3600);
+eq('início: a 3ª entra 2 h 30 depois (9000 s)', inicioNaGravacao(sabado[2], sabado), 9000);
+eq('início: aula sozinha no vídeo começa do 0', inicioNaGravacao(sabado[1], [sabado[1]]), 0);
+eq('início: vídeo de outro dia não conta', inicioNaGravacao(sabado[1], [sabado[1], { ...aulaDe('x', -60 * 24 * 3), youtube_id: VID }]), 0);
+eq('início: usa no_ar_desde quando existe', inicioNaGravacao({ ...sabado[1], no_ar_desde: new Date(t0 + 65 * 60_000).toISOString() }, [sabado[0], { ...sabado[1], no_ar_desde: new Date(t0 + 65 * 60_000).toISOString() }]), 3900);
+eq('início: menos de 1 min de diferença vira 0', inicioNaGravacao(aulaDe('b', 0.5), [sabado[0], aulaDe('b', 0.5)]), 0);
+eq('player: início vira ?start=', urlDoPlayer(VID, 3600)?.endsWith('&start=3600'), true);
+eq('player: sem início não leva start', urlDoPlayer(VID)?.includes('start='), false);
 
 if (falhas) {
   console.error(`\n${falhas} falha(s)`);
