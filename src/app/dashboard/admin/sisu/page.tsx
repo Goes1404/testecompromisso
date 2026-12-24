@@ -8,8 +8,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/lib/AuthProvider";
 import { useToast } from "@/hooks/use-toast";
 import {
-  EDICAO_ATUAL, MODELO_DE_CORTES, MODELO_DE_CORTES_ANUAIS, MODELO_DE_OFERTAS, hojeEmBrasilia, lerCortes, lerCortesAnuais, lerOfertas, rotuloDaData,
-  type ErroDeLinha,
+  EDICAO_ATUAL, MODELO_DE_CORTES, MODELO_DE_CORTES_ANUAIS, MODELO_DE_OFERTAS, ORDEM_DE_ENVIO, hojeEmBrasilia, lerCortes, lerCortesAnuais, lerOfertas,
+  rotuloDaData, tipoDaPlanilha,
+  type ErroDeLinha, type TipoDePlanilha,
 } from "@/lib/sisu";
 
 /**
@@ -149,6 +150,151 @@ function CartaoDeImportacao({
   );
 }
 
+const ROTULO_DO_TIPO: Record<TipoDePlanilha, string> = {
+  ofertas: "Cursos e pesos",
+  cortes: "Notas de corte do dia",
+  cortes_anuais: "Cortes dos anos anteriores",
+};
+
+type ItemDoLote = {
+  id: string;
+  nome: string;
+  texto: string;
+  tipo: TipoDePlanilha | null;
+  previa: Previa | null;
+  estado: "pronto" | "enviando" | "gravado" | "falhou";
+  resposta?: Resposta;
+};
+
+/**
+ * Vários arquivos de uma vez: o tipo de cada um sai do cabeçalho, a conferência é a mesma
+ * dos cartões abaixo e o envio é um arquivo por vez, na ordem certa (cursos → cortes do dia →
+ * cortes anuais), porque os cortes se ligam aos cursos pelo código.
+ */
+function EnvioEmLote({
+  data, previaPorTipo, enviar,
+}: {
+  data: string;
+  previaPorTipo: Record<TipoDePlanilha, (texto: string) => Previa>;
+  enviar: (tipo: TipoDePlanilha, texto: string) => Promise<Resposta>;
+}) {
+  const { toast } = useToast();
+  const [itens, setItens] = useState<ItemDoLote[]>([]);
+  const [enviando, setEnviando] = useState(false);
+
+  const adicionar = async (lista: FileList | null) => {
+    if (!lista?.length) return;
+    const novos: ItemDoLote[] = [];
+    for (const arq of Array.from(lista)) {
+      if (arq.size > 4_000_000) { toast({ title: `${arq.name}: grande demais`, description: "Divida a planilha em partes.", variant: "destructive" }); continue; }
+      const texto = await arq.text();
+      const tipo = tipoDaPlanilha(texto);
+      novos.push({
+        id: `${arq.name}-${arq.size}-${arq.lastModified}`, nome: arq.name, texto, tipo,
+        previa: tipo ? previaPorTipo[tipo](texto) : null, estado: "pronto",
+      });
+    }
+    setItens((atual) => {
+      const ids = new Set(atual.map((i) => i.id));
+      return [...atual, ...novos.filter((n) => !ids.has(n.id))]
+        .sort((a, b) => (a.tipo ? ORDEM_DE_ENVIO[a.tipo] : 9) - (b.tipo ? ORDEM_DE_ENVIO[b.tipo] : 9) || a.nome.localeCompare(b.nome, "pt-BR", { numeric: true }));
+    });
+  };
+
+  const podeEnviar = (i: ItemDoLote) =>
+    i.estado !== "gravado" && !!i.tipo && !!i.previa && i.previa.faltando.length === 0 && i.previa.validas > 0;
+  const aEnviar = itens.filter(podeEnviar);
+  const mudar = (id: string, parte: Partial<ItemDoLote>) => setItens((atual) => atual.map((i) => (i.id === id ? { ...i, ...parte } : i)));
+
+  const enviarTodos = async () => {
+    setEnviando(true);
+    let gravadas = 0;
+    let falhas = 0;
+    for (const item of aEnviar) {
+      mudar(item.id, { estado: "enviando", resposta: undefined });
+      try {
+        const r = await enviar(item.tipo as TipoDePlanilha, item.texto);
+        if (r.ok) { gravadas += r.gravadas ?? 0; mudar(item.id, { estado: "gravado", resposta: r }); }
+        else { falhas++; mudar(item.id, { estado: "falhou", resposta: r }); }
+      } catch {
+        falhas++;
+        mudar(item.id, { estado: "falhou", resposta: { ok: false, error: "Sem conexão. Confira a internet e tente de novo." } });
+      }
+    }
+    setEnviando(false);
+    if (falhas === 0) toast({ title: `${gravadas.toLocaleString("pt-BR")} linhas gravadas`, description: `${aEnviar.length} arquivo(s) enviados.` });
+    else toast({ title: `${falhas} arquivo(s) não gravaram`, description: "Veja o motivo em cada arquivo e tente de novo.", variant: "destructive" });
+  };
+
+  return (
+    <section className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
+      <div>
+        <h2 className="text-xl md:text-2xl font-black italic text-slate-900">Enviar vários arquivos de uma vez</h2>
+        <p className="text-sm text-slate-600 mt-1">
+          Escolha todos os CSVs juntos. A tela reconhece o que é cada um pelo cabeçalho e envia na ordem certa: cursos,
+          depois as notas de corte do dia, depois os cortes dos anos anteriores. Quem já foi gravado não é enviado de novo.
+          {" "}Linhas sem coluna de data usam a data do cartão 2 ({rotuloDaData(data)}).
+        </p>
+      </div>
+      <div className="flex flex-col sm:flex-row gap-2">
+        <label className="inline-flex items-center justify-center gap-2 rounded-md border border-input bg-background px-4 py-2 text-sm font-medium cursor-pointer hover:bg-accent w-full sm:w-auto">
+          <Upload className="h-4 w-4" /> Escolher arquivos CSV
+          <input
+            type="file" multiple accept=".csv,.txt,text/csv,text/plain" className="sr-only" disabled={enviando}
+            onChange={(e) => { const l = e.target.files; void adicionar(l).then(() => { e.target.value = ""; }); }}
+          />
+        </label>
+        {itens.length > 0 && (
+          <Button type="button" variant="ghost" className="w-full sm:w-auto" disabled={enviando} onClick={() => setItens([])}>Limpar lista</Button>
+        )}
+      </div>
+
+      {itens.length > 0 && (
+        <ul className="space-y-2">
+          {itens.map((i) => (
+            <li key={i.id} className="rounded-2xl bg-slate-50 p-4 text-sm space-y-1">
+              <p className="font-bold text-slate-900 break-all">{i.nome}</p>
+              {!i.tipo && (
+                <p className="flex items-start gap-2 text-red-700 font-medium">
+                  <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" /> Não reconheci esta planilha: o cabeçalho precisa ter as colunas do modelo.
+                </p>
+              )}
+              {i.tipo && i.previa && (
+                <>
+                  <p className="text-slate-600">{ROTULO_DO_TIPO[i.tipo]}</p>
+                  {i.previa.faltando.length > 0 ? (
+                    <p className="flex items-start gap-2 text-red-700 font-medium">
+                      <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" /> Faltam colunas: {i.previa.faltando.join(", ")}.
+                    </p>
+                  ) : (
+                    <p className="flex items-center gap-2 font-bold text-emerald-700">
+                      <CheckCircle2 className="h-4 w-4" /> {i.previa.validas.toLocaleString("pt-BR")} linhas prontas
+                      {i.previa.erros.length > 0 && <span className="font-medium text-amber-800">· {i.previa.erros.length} serão ignoradas</span>}
+                    </p>
+                  )}
+                  {i.previa.erros.length > 0 && (
+                    <ul className="list-disc pl-5 text-amber-800">
+                      {i.previa.erros.slice(0, 3).map((e) => <li key={`${e.linha}-${e.motivo}`}>Linha {e.linha}: {e.motivo}</li>)}
+                    </ul>
+                  )}
+                </>
+              )}
+              {i.estado === "enviando" && <p className="flex items-center gap-2 font-medium text-slate-700"><Loader2 className="h-4 w-4 animate-spin" /> Enviando…</p>}
+              {i.estado === "gravado" && <p className="font-bold text-emerald-700">Gravado: {(i.resposta?.gravadas ?? 0).toLocaleString("pt-BR")} linhas.</p>}
+              {i.estado === "falhou" && <p className="font-medium text-red-700">Não gravou: {i.resposta?.error ?? "tente de novo."}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <Button type="button" className="w-full sm:w-auto" disabled={enviando || aEnviar.length === 0} onClick={enviarTodos}>
+        {enviando ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <FileSpreadsheet className="h-4 w-4 mr-2" />}
+        {aEnviar.length > 0 ? `Gravar ${aEnviar.length} arquivo${aEnviar.length > 1 ? "s" : ""}` : "Gravar arquivos"}
+      </Button>
+    </section>
+  );
+}
+
 export default function SisuAdminPage() {
   const { userRole } = useAuth();
   const { toast } = useToast();
@@ -191,6 +337,15 @@ export default function SisuAdminPage() {
     return { validas: l.cortes.length, erros: l.erros, faltando: l.faltando };
   }, [data]);
 
+  const previaPorTipo = useMemo(
+    () => ({ ofertas: previaDeCursos, cortes: previaDeCortes, cortes_anuais: previaDeAnuais }),
+    [previaDeCursos, previaDeCortes, previaDeAnuais],
+  );
+  const enviarPorTipo = useCallback(
+    (tipo: TipoDePlanilha, texto: string) => enviar(tipo === "cortes" ? { acao: tipo, texto, data } : { acao: tipo, texto }),
+    [enviar, data],
+  );
+
   if (!podeUsar) {
     return <div className="p-8 text-center text-slate-600">Esta página é só para a secretaria e a coordenação.</div>;
   }
@@ -226,6 +381,8 @@ export default function SisuAdminPage() {
           </div>
         </div>
       )}
+
+      <EnvioEmLote data={data} previaPorTipo={previaPorTipo} enviar={enviarPorTipo} />
 
       <CartaoDeImportacao
         titulo="1. Cursos e pesos"

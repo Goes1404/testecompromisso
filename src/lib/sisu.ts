@@ -235,6 +235,37 @@ function dividirLinha(linha: string, sep: string): string[] {
   return out.map((s) => s.trim());
 }
 
+function separadorDoCabecalho(cab: string): string {
+  return [["\t", (cab.match(/\t/g) || []).length], [";", (cab.match(/;/g) || []).length], [",", (cab.match(/,/g) || []).length]]
+    .sort((a, b) => (b[1] as number) - (a[1] as number))[0][0] as string;
+}
+
+/** Nomes das colunas da primeira linha, já normalizados (mesma regra do `lerTabela`). Texto vazio = lista vazia. */
+export function colunasDaPlanilha(texto: string): string[] {
+  const cab = (texto ?? "").replace(/^\uFEFF/, "").split(/\r?\n/).find((l) => l.trim() !== "");
+  if (!cab) return [];
+  return dividirLinha(cab, separadorDoCabecalho(cab)).map((c) => {
+    const n = normalizarCabecalho(c);
+    return ALIAS[n] ?? n;
+  });
+}
+
+export type TipoDePlanilha = "ofertas" | "cortes" | "cortes_anuais";
+
+/**
+ * Descobre que planilha é pelo cabeçalho, para a secretaria poder mandar vários arquivos juntos.
+ * Cursos têm os pesos; cortes anuais têm `ano`; cortes do dia têm só `nota_corte`. Sem pista = null.
+ */
+export function tipoDaPlanilha(texto: string): TipoDePlanilha | null {
+  const c = colunasDaPlanilha(texto);
+  if (c.includes("peso_ling") || c.includes("peso_mat")) return "ofertas";
+  if (!c.includes("codigo") || !c.includes("nota_corte")) return null;
+  return c.includes("ano") ? "cortes_anuais" : "cortes";
+}
+
+/** Cursos primeiro (os cortes se ligam a eles pelo código), depois os cortes do dia, depois os anuais. */
+export const ORDEM_DE_ENVIO: Record<TipoDePlanilha, number> = { ofertas: 0, cortes: 1, cortes_anuais: 2 };
+
 /**
  * Lê texto colado do Excel (tabulação) ou CSV (`;` ou `,`). A primeira linha é o
  * cabeçalho; os nomes das colunas aceitam acento e variações comuns.
@@ -247,8 +278,7 @@ export function lerTabela(texto: string, obrigatorias: string[]): TabelaLida {
     return { linhas: [], erros: [{ linha: 0, motivo: `São linhas demais de uma vez (máximo ${MAXIMO_DE_LINHAS}). Divida em partes.` }], faltando: [] };
   }
   const cab = linhasTexto[0].t;
-  const sep = [["\t", (cab.match(/\t/g) || []).length], [";", (cab.match(/;/g) || []).length], [",", (cab.match(/,/g) || []).length]]
-    .sort((a, b) => (b[1] as number) - (a[1] as number))[0][0] as string;
+  const sep = separadorDoCabecalho(cab);
   const nomes = dividirLinha(cab, sep).map((c) => {
     const n = normalizarCabecalho(c);
     return ALIAS[n] ?? n;

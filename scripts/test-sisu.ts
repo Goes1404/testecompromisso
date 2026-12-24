@@ -12,7 +12,7 @@ import {
   EDICAO_ATUAL, numeroDe, notaValida, notaPonderada, minimosNaoAtendidos, melhorEdicao, situacao, variacaoDoCorte,
   textoDeBusca, palavrasDaBusca, modalidadeNormalizada, lerOfertas, lerCortes, rotuloDaData, ehDeEdicaoAnterior, ehDataISO,
   hojeEmBrasilia, MODELO_DE_OFERTAS, MODELO_DE_CORTES, lerCortesAnuais, tendenciaDoCorte, MODELO_DE_CORTES_ANUAIS,
-  caminhosParaOCorte, estadoDoPrazo, textoDoPrazo, PRAZOS_DO_SISU, type Notas, type Pesos, type Minimos,
+  caminhosParaOCorte, tipoDaPlanilha, colunasDaPlanilha, ORDEM_DE_ENVIO, estadoDoPrazo, textoDoPrazo, PRAZOS_DO_SISU, type Notas, type Pesos, type Minimos,
 } from "../src/lib/sisu";
 
 let falhas = 0;
@@ -227,6 +227,22 @@ eq("cursos sem as colunas continuam valendo", lerOfertas(MODELO_DE_OFERTAS, "202
     procedenciaDoCurso({ pesos_de_edicao: EDICAO_ATUAL, fonte: null, coletado_em: null }), []);
   eq("o aviso de pesos cita o ano e o edital", procedenciaDoCurso({ pesos_de_edicao: 2026 })[0], `Pesos de 2026: confirme no edital de ${EDICAO_ATUAL}.`);
   eq("fonte sem data não inventa data", procedenciaDoCurso({ fonte: "MeuSISU" }), ["Fonte: MeuSISU."]);
+}
+
+/* ─── vários arquivos de uma vez: o tipo sai do cabeçalho ─── */
+{
+  eq("cursos: tem os pesos", tipoDaPlanilha(MODELO_DE_OFERTAS), "ofertas");
+  eq("cortes do dia: nota_corte e sem ano", tipoDaPlanilha(MODELO_DE_CORTES), "cortes");
+  eq("cortes anuais: nota_corte com ano", tipoDaPlanilha(MODELO_DE_CORTES_ANUAIS), "cortes_anuais");
+  eq("os 5 CSVs de SP: cabeçalho real dos cortes do dia", tipoDaPlanilha("codigo;modalidade;nota_corte;vagas;data;fonte;coletado_em\nms-1;AC;700,1;10;2026-01-19;MeuSISU;2026-12-24"), "cortes");
+  eq("os 5 CSVs de SP: cabeçalho real dos anuais", tipoDaPlanilha("codigo;modalidade;ano;nota_corte;vagas;fonte;coletado_em\nms-1;AC;2025;700,1;10;MeuSISU;2026-12-24"), "cortes_anuais");
+  eq("BOM e linhas em branco antes do cabeçalho", tipoDaPlanilha("\uFEFF\n\ncodigo;nota_corte\nms-1;700"), "cortes");
+  eq("tabulação (colado do Excel)", tipoDaPlanilha("codigo\tano\tnota_corte\nms-1\t2025\t700"), "cortes_anuais");
+  eq("planilha sem pista: não adivinha", tipoDaPlanilha("nome;idade\nana;17"), null);
+  eq("texto vazio: não adivinha", tipoDaPlanilha(""), null);
+  eq("colunas normalizadas (alias)", colunasDaPlanilha("Código do curso;Nota de corte")[0], "codigo");
+  eq("ordem de envio: cursos, depois cortes do dia, depois anuais",
+    (["cortes_anuais", "ofertas", "cortes"] as const).slice().sort((a, b) => ORDEM_DE_ENVIO[a] - ORDEM_DE_ENVIO[b]), ["ofertas", "cortes", "cortes_anuais"]);
 }
 
 console.log(falhas === 0 ? "\nTODOS OS TESTES PASSARAM" : `\n${falhas} FALHA(S)`);

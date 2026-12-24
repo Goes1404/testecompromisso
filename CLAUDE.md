@@ -833,6 +833,13 @@ RLS de anônimo/aluno, view, checks). Inscrição do SISU 2027: **19 a 23/01/202
    qualquer um; (c) sem as 24 respostas não há resultado (nada é chutado) e respostas parecidas em tudo dão "sem perfil".
    Os botões de cada perfil levam ao Meu SISU com `?busca=<palavra>`.
 
+16. **Vários arquivos de uma vez** (24/12): o cartão "Enviar vários arquivos de uma vez" em `/dashboard/admin/sisu`
+   (`EnvioEmLote`) aceita todos os CSVs juntos. O tipo sai do **cabeçalho** (`tipoDaPlanilha()` em `src/lib/sisu.ts`: pesos →
+   cursos; `ano` → cortes anuais; só `nota_corte` → cortes do dia), a conferência é a mesma dos cartões e o envio é **um arquivo
+   por vez** na ordem `ORDEM_DE_ENVIO` (cursos → cortes do dia → anuais, porque os cortes se ligam aos cursos pelo código). O que
+   já gravou não é reenviado; falha de um arquivo não impede os outros. A data de cada linha vem da coluna `data` do CSV; o campo
+   de data do cartão 2 só vale para linha sem a coluna.
+
 Prova: `npx tsx scripts/test-sisu.ts`, `scripts/test-sisu-estimativa.ts` e `scripts/test-interesses.ts` (dentro de `npm test`).
 
 ### 📅 Data da aula e aula no ar
