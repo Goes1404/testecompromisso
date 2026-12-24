@@ -758,6 +758,33 @@ Testado em Postgres (PGlite): 36 verificações (RLS de anon/aluno/professor/sta
 repetida com acento, sala x foco, histórico, sorteio equilibrado, espera por ordem, vaga nova
 chama o 1º da espera, refazer). Prova das regras de tela: `scripts/test-matricula.ts` (no `npm test`).
 
+### 🎓 SISU 2027: calculadora e nota de corte por importação (24/12)
+
+Tela do aluno `/dashboard/student/sisu` ("Meu SISU"), tela da secretaria
+`/dashboard/admin/sisu`, rota `/api/admin/sisu` (`exigirAdmin`), regras puras em
+`src/lib/sisu.ts`. Migration `20261224120000_sisu_cursos_e_cortes.sql` (testada em PGlite:
+RLS de anônimo/aluno, view, checks). Inscrição do SISU 2027: **19 a 23/01/2027**.
+
+1. **A nota de corte entra por planilha colada, não por robô.** O SISU não tem API pública, o
+   servidor dele (`sisu-api.sisu.mec.gov.br`, CloudFront) devolveu **403** a leitura automática e o
+   MeuSISU é trabalho de terceiros: não puxamos dado deles sem autorização. Um coletor
+   automático só entra se houver canal oficial ou autorização por escrito, como **segunda fonte**
+   (a rota e as tabelas já servem). Cursos e pesos: planilha uma vez; cortes: todo dia da inscrição.
+2. **O servidor refaz a leitura da planilha** (`lerOfertas`/`lerCortes`, as mesmas da prévia na tela).
+   Linha ruim é recusada com o motivo e as boas seguem. Corte 0, data no futuro e código que não
+   existe nos cursos são recusados.
+3. **`sisu_cortes` guarda todos os dias** (chave oferta+modalidade+data); a view
+   `sisu_cortes_atuais` (`security_invoker`) dá o mais recente. A tela mostra "como o corte andou".
+4. **A nota é estimativa** (média ponderada + bônus %; maior entre as edições do ENEM que o aluno
+   preencheu — o edital 2027 aceita 2024, 2025 e 2026 —; edição abaixo da nota mínima do curso não
+   conta; redação zerada barra). Vale a nota que o SISU mostrar. `MARGEM_DE_FOLGA` = 20 pontos.
+5. **`sisu_notas_enem` é do dono** (RLS por `auth.uid()`): dado escolar do aluno, nada de
+   localStorage. Cursos e cortes são dado público, só lidos por quem está logado.
+6. **Busca**: `sisu_ofertas.busca` (minúsculo, sem acento) montada na importação; a tela quebra o
+   que o aluno digitou em palavras `[a-z0-9]` (`palavrasDaBusca`) antes de virar `ilike`.
+
+Prova: `npx tsx scripts/test-sisu.ts` (dentro de `npm test`).
+
 ### 📅 Data da aula e aula no ar
 
 - **Aula no ar conta a validade de `lives.no_ar_desde`**, gravado pelo professor ao

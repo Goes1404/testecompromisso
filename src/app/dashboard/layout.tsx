@@ -54,6 +54,7 @@ const studentItems: NavItem[] = [
       { icon: FilePenLine, label: "Treinar Redação",       href: "/dashboard/student/essays",      id: "nav-essays" },
       { icon: Layers,      label: "Flash Cards 🧠",         href: "/dashboard/student/flashcards",  id: "nav-flashcards" },
       { icon: BarChart3,   label: "Meu Desempenho",        href: "/dashboard/student/performance", id: "nav-performance" },
+      { icon: GraduationCap, label: "Meu SISU",            href: "/dashboard/student/sisu",        id: "nav-student-sisu" },
     ],
   },
   {
@@ -170,6 +171,7 @@ const adminItems: NavItem[] = [
       { icon: ClipboardList, label: "Aprovação de Trilhas", href: "/dashboard/admin/trails", id: "nav-admin-trails" },
       { icon: Upload,        label: "Importar Boletim",     href: "/dashboard/admin/report-card-import",    id: "nav-admin-report-card-import" },
       { icon: FileCheck,     label: "Boletins Pendentes",   href: "/dashboard/admin/report-card-approvals", id: "nav-admin-report-card-approvals" },
+      { icon: GraduationCap, label: "SISU: Notas de Corte", href: "/dashboard/admin/sisu", id: "nav-admin-sisu" },
     ],
   },
   {
@@ -225,6 +227,7 @@ const secretaryItems: NavItem[] = [
       { icon: Trophy,         label: "Importar Simulado",      href: "/dashboard/secretary/simulado-import", id: "nav-secretary-simulado" },
       { icon: Upload,         label: "Importar Boletim",       href: "/dashboard/admin/report-card-import",  id: "nav-secretary-report-card-import" },
       { icon: FileCheck,      label: "Boletins Pendentes",     href: "/dashboard/secretary/report-card-approvals", id: "nav-secretary-report-card-approvals" },
+      { icon: GraduationCap,  label: "SISU: Notas de Corte",   href: "/dashboard/admin/sisu",                 id: "nav-secretary-sisu" },
     ],
   },
   {
