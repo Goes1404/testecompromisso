@@ -8,7 +8,7 @@ import {
   type Area, type Faixa, type Minimos, type NotasDoAno, type Pesos, type PontoAnual, type PontoDoCorte,
 } from "@/lib/sisu";
 import { TendenciaDeAnos } from "./TendenciaDeAnos";
-import { fmt, formularioVazio, minimosDe, pesosDe, type CorteAtual, type EstimativaDoCurso, type LinhaDoCurso, type Oferta } from "./comum";
+import { fmt, formularioVazio, minimosDe, pesosDe, procedenciaDoCurso, type CorteAtual, type EstimativaDoCurso, type LinhaDoCurso, type Oferta } from "./comum";
 export { fmt, formularioVazio, minimosDe, pesosDe };
 export type { CorteAtual, EstimativaDoCurso, LinhaDoCurso, Oferta };
 import { AcertosEstimados, type AcertosEstimadosProps } from "./AcertosEstimados";
@@ -192,6 +192,7 @@ export function MeuSisuView(p: MeuSisuViewProps) {
                   ))}
                   {+o.bonus_pct > 0 && <span className="rounded-full bg-orange-100 px-2 py-0.5 text-orange-800">Bônus {fmt(+o.bonus_pct)}%</span>}
                 </div>
+                {procedenciaDoCurso(o).map((aviso) => <p key={aviso} className="text-xs text-slate-500">{aviso}</p>)}
 
                 {melhor && sit ? (
                   <div className="space-y-2">

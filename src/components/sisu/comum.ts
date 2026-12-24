@@ -1,3 +1,4 @@
+import { EDICAO_ATUAL, rotuloDaData } from "@/lib/sisu";
 import type { Area, MelhorEdicao, Minimos, Pesos, Situacao } from "@/lib/sisu";
 import type { FaixaDeNota, SituacaoDaEstimativa } from "@/lib/sisu-estimativa";
 
@@ -8,6 +9,8 @@ export interface Oferta {
   curso: string; grau: string | null; turno: string | null;
   peso_ling: number; peso_ch: number; peso_cn: number; peso_mat: number; peso_red: number; bonus_pct: number;
   min_ling: number | null; min_ch: number | null; min_cn: number | null; min_mat: number | null; min_red: number | null;
+  /** Procedência (opcional: só existe quando a planilha trouxe). */
+  fonte?: string | null; coletado_em?: string | null; pesos_de_edicao?: number | null;
 }
 export interface CorteAtual { oferta_id: string; modalidade: string; data: string; nota_corte: number; vagas: number | null }
 /** A faixa de nota pelos acertos (quando o aluno ainda não tem a nota oficial) neste curso. */
@@ -23,3 +26,16 @@ export const minimosDe = (o: Oferta): Minimos => ({
 });
 export const formularioVazio = (): Record<Area, string> => ({ ling: "", ch: "", cn: "", mat: "", red: "" });
 
+
+/**
+ * Avisos de procedência de um curso: de onde vieram os números e se os pesos são de edição anterior
+ * (nesse caso são PROVISÓRIOS até o edital da edição atual). Vazio quando a planilha não trouxe nada.
+ */
+export function procedenciaDoCurso(o: Pick<Oferta, "fonte" | "coletado_em" | "pesos_de_edicao">): string[] {
+  const avisos: string[] = [];
+  if (o.pesos_de_edicao != null && o.pesos_de_edicao < EDICAO_ATUAL) {
+    avisos.push(`Pesos de ${o.pesos_de_edicao}: confirme no edital de ${EDICAO_ATUAL}.`);
+  }
+  if (o.fonte) avisos.push(`Fonte: ${o.fonte}${o.coletado_em ? `, coletado em ${rotuloDaData(o.coletado_em, EDICAO_ATUAL)}` : ""}.`);
+  return avisos;
+}

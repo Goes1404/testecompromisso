@@ -24,7 +24,7 @@ import {
  * O desenho está em `components/sisu/MeuSisuView.tsx` (só props); aqui só busca e grava.
  */
 
-const COLUNAS = "id, codigo, instituicao, sigla, uf, municipio, curso, grau, turno, peso_ling, peso_ch, peso_cn, peso_mat, peso_red, bonus_pct, min_ling, min_ch, min_cn, min_mat, min_red";
+const COLUNAS = "id, codigo, instituicao, sigla, uf, municipio, curso, grau, turno, peso_ling, peso_ch, peso_cn, peso_mat, peso_red, bonus_pct, min_ling, min_ch, min_cn, min_mat, min_red, fonte, coletado_em, pesos_de_edicao";
 
 export default function MeuSisuPage() {
   const { user } = useAuth();

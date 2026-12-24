@@ -810,7 +810,8 @@ RLS de anônimo/aluno, view, checks). Inscrição do SISU 2027: **19 a 23/01/202
    (`acao: "cortes_anuais"`; `lerCortesAnuais`). Planilhas passam de 6.000 linhas: dividir em partes.
 12. **Procedência**: planilhas aceitam as colunas opcionais `fonte` e `coletado_em` (e `pesos_de_edicao` nos cursos);
    a rota só grava essas colunas quando a planilha as traz — a importação antiga continua valendo. Pesos de uma edição
-   anterior à atual são **provisórios** (a tela deve dizer "pesos de 2026, confirmar no edital").
+   anterior à atual são **provisórios**: a tela mostra "Pesos de 2026: confirme no edital de 2027" e "Fonte: MeuSISU, coletado em …" (`procedenciaDoCurso()` em `components/sisu/comum.ts`).
+   ⚠️ **`sisu_ofertas.edicao` é sempre `EDICAO_ATUAL` (2027)**, mesmo com pesos de 2026 (que ficam em `pesos_de_edicao`): a tela e a rota de cortes procuram por `edicao = EDICAO_ATUAL`. Em 24/12 os 301 cursos de SP foram gravados por engano com 2026 e corrigidos no mesmo dia; quem importar direto no banco precisa gravar 2027.
 13. **Faixa de nota por acertos** (`src/lib/sisu-estimativa.ts`, tabela `public/enem-estimativa.json`, painel
    `AcertosEstimados`): o aluno digita os acertos (por área, por dia ou total) + a redação que espera; a tela mostra uma
    FAIXA por curso em duas camadas (típica de 80% e "se a escala do ano mudar"). "Com folga" exige passar no pior ano de

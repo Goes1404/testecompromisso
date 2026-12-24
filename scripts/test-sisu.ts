@@ -7,8 +7,9 @@
  * secretaria cola. Planilha mal lida vira nota de corte errada na tela do aluno,
  * então cada recusa tem teste.
  */
+import { procedenciaDoCurso } from "../src/components/sisu/comum";
 import {
-  numeroDe, notaValida, notaPonderada, minimosNaoAtendidos, melhorEdicao, situacao, variacaoDoCorte,
+  EDICAO_ATUAL, numeroDe, notaValida, notaPonderada, minimosNaoAtendidos, melhorEdicao, situacao, variacaoDoCorte,
   textoDeBusca, palavrasDaBusca, modalidadeNormalizada, lerOfertas, lerCortes, rotuloDaData, ehDeEdicaoAnterior, ehDataISO,
   hojeEmBrasilia, MODELO_DE_OFERTAS, MODELO_DE_CORTES, lerCortesAnuais, tendenciaDoCorte, MODELO_DE_CORTES_ANUAIS,
   caminhosParaOCorte, estadoDoPrazo, textoDoPrazo, PRAZOS_DO_SISU, type Notas, type Pesos, type Minimos,
@@ -215,6 +216,17 @@ eq("cursos sem as colunas continuam valendo", lerOfertas(MODELO_DE_OFERTAS, "202
   eq("faltando muitos dias", textoDoPrazo(notasEnem, "2026-12-24"), "Faltam 25 dias");
   eq("virada de mês e de ano", estadoDoPrazo(notasEnem, "2026-12-31").dias, 18);
   eq("datas em ordem cronológica", PRAZOS_DO_SISU.every((p, i, l) => i === 0 || l[i - 1].inicio <= p.inicio), true);
+}
+
+/* ─── procedência do curso (aviso na tela) ─── */
+{
+  eq("sem procedência: nenhum aviso", procedenciaDoCurso({}), []);
+  eq("pesos de 2026 numa edição 2027: aviso provisório + fonte com data",
+    procedenciaDoCurso({ pesos_de_edicao: 2026, fonte: "MeuSISU", coletado_em: "2026-12-24" }).length, 2);
+  eq("pesos da edição atual não ganham aviso de provisório",
+    procedenciaDoCurso({ pesos_de_edicao: EDICAO_ATUAL, fonte: null, coletado_em: null }), []);
+  eq("o aviso de pesos cita o ano e o edital", procedenciaDoCurso({ pesos_de_edicao: 2026 })[0], `Pesos de 2026: confirme no edital de ${EDICAO_ATUAL}.`);
+  eq("fonte sem data não inventa data", procedenciaDoCurso({ fonte: "MeuSISU" }), ["Fonte: MeuSISU."]);
 }
 
 console.log(falhas === 0 ? "\nTODOS OS TESTES PASSARAM" : `\n${falhas} FALHA(S)`);
