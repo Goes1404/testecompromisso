@@ -9,7 +9,7 @@
  */
 import {
   numeroDe, notaValida, notaPonderada, minimosNaoAtendidos, melhorEdicao, situacao, variacaoDoCorte,
-  textoDeBusca, palavrasDaBusca, modalidadeNormalizada, lerOfertas, lerCortes, rotuloDaData, ehDataISO,
+  textoDeBusca, palavrasDaBusca, modalidadeNormalizada, lerOfertas, lerCortes, rotuloDaData, ehDeEdicaoAnterior, ehDataISO,
   hojeEmBrasilia, MODELO_DE_OFERTAS, MODELO_DE_CORTES, type Notas, type Pesos, type Minimos,
 } from "../src/lib/sisu";
 
@@ -80,6 +80,10 @@ eq("modalidade em minúscula sobe", modalidadeNormalizada(" l1 "), "L1");
 
 /* ─── datas ─── */
 eq("rótulo da data pelas partes", rotuloDaData("2027-01-20"), "20/01");
+eq("data da edição atual não leva ano", rotuloDaData("2027-01-20", 2027), "20/01");
+eq("data de outro ano leva o ano", rotuloDaData("2026-01-23", 2027), "23/01/2026");
+eq("corte de janeiro de 2026 é de edição anterior", ehDeEdicaoAnterior("2026-01-23", 2027), true);
+eq("corte de 2027 não é de edição anterior", ehDeEdicaoAnterior("2027-01-20", 2027), false);
 eq("data inexistente", ehDataISO("2027-02-30"), false);
 eq("hoje em Brasília: 21h ainda é o mesmo dia", hojeEmBrasilia(new Date("2027-01-20T00:30:00Z")), "2027-01-19");
 

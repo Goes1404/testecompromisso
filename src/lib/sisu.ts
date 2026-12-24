@@ -77,10 +77,16 @@ export const ehDataISO = (s: unknown): s is string => {
 };
 
 /** "2027-01-20" → "20/01". Monta pelas partes: `new Date("2027-01-20")` seria UTC e atrasaria um dia à noite. */
-export function rotuloDaData(iso: string | null | undefined): string {
+/** "23/01". Com `edicao`, a data de outro ano leva o ano ("23/01/2026"): corte antigo não pode parecer deste ano. */
+export function rotuloDaData(iso: string | null | undefined, edicao?: number): string {
   if (!iso || !ehDataISO(iso.slice(0, 10))) return "";
-  const [, m, d] = iso.slice(0, 10).split("-");
-  return `${d}/${m}`;
+  const [a, m, d] = iso.slice(0, 10).split("-");
+  return edicao !== undefined && +a !== edicao ? `${d}/${m}/${a}` : `${d}/${m}`;
+}
+
+/** O corte é de um SISU anterior ao da edição atual (ex.: o de janeiro de 2026 aparecendo em dezembro). */
+export function ehDeEdicaoAnterior(iso: string, edicao: number = EDICAO_ATUAL): boolean {
+  return +iso.slice(0, 4) < edicao;
 }
 
 /* ─── A conta ─────────────────────────────────────────────────── */

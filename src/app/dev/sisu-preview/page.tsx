@@ -1,0 +1,110 @@
+"use client";
+
+/**
+ * Previa do Meu SISU com dados de exemplo, sem login.
+ * `/dev/sisu-preview?tela=notas|vazio|sem-cursos`
+ *
+ * Só existe fora de produção. Os cursos, pesos e cortes são de verdade (SISU 2026, coletados
+ * para a carga de SP); as notas do aluno são inventadas. Serve para ver a tela no celular
+ * (360 px) e no computador antes de publicar.
+ */
+import { notFound, useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState } from "react";
+import { MeuSisuView, formularioVazio, minimosDe, pesosDe, type CorteAtual, type Oferta } from "@/components/sisu/MeuSisuView";
+import { AREAS, melhorEdicao, notaValida, palavrasDaBusca, situacao, type Area, type NotasDoAno, type Notas, type PontoDoCorte } from "@/lib/sisu";
+
+const base = { bonus_pct: 0, min_ling: null, min_ch: null, min_cn: null, min_mat: null, min_red: null };
+const OFERTAS: Oferta[] = [
+  { ...base, id: "o1", codigo: "ms-3288", instituicao: "Fundação Universidade Federal do ABC", sigla: "UFABC", uf: "SP", municipio: "Santo André", curso: "Interdisciplinar em Ciência e Tecnologia", grau: "Bacharelado", turno: "Noturno", peso_ling: 1, peso_ch: 1, peso_cn: 1.5, peso_mat: 1.5, peso_red: 1.5, min_ling: 450, min_ch: 450, min_cn: 450, min_mat: 450, min_red: 500 },
+  { ...base, id: "o2", codigo: "ms-183", instituicao: "Universidade Federal de São Carlos", sigla: "UFSCAR", uf: "SP", municipio: "São Carlos", curso: "Ciência da Computação", grau: "Bacharelado", turno: "Integral", peso_ling: 2, peso_ch: 1, peso_cn: 1, peso_mat: 2, peso_red: 2 },
+  { ...base, id: "o3", codigo: "ms-184", instituicao: "Universidade Federal de São Carlos", sigla: "UFSCAR", uf: "SP", municipio: "São Carlos", curso: "Engenharia Civil", grau: "Bacharelado", turno: "Integral", peso_ling: 2, peso_ch: 1, peso_cn: 2, peso_mat: 2, peso_red: 2 },
+  { ...base, id: "o4", codigo: "ms-1310", instituicao: "Universidade Federal de São Paulo", sigla: "UNIFESP", uf: "SP", municipio: "São Paulo", curso: "Biomedicina", grau: "Bacharelado", turno: "Integral", peso_ling: 1, peso_ch: 1, peso_cn: 3, peso_mat: 3, peso_red: 2, min_ling: 600, min_ch: 600, min_cn: 600, min_mat: 600, min_red: 600 },
+  { ...base, id: "o5", codigo: "ms-2308", instituicao: "Instituto Federal de Educação, Ciência e Tecnologia de São Paulo", sigla: "IFSP", uf: "SP", municipio: "São Paulo", curso: "Física", grau: "Licenciatura", turno: "Noturno", peso_ling: 1, peso_ch: 1, peso_cn: 1, peso_mat: 1, peso_red: 1 },
+];
+
+const serie = (id: string, modalidade: string, valores: number[], vagas: number | null): CorteAtual[] =>
+  valores.map((v, i) => ({ oferta_id: id, modalidade, data: `2026-01-${String(19 + i).padStart(2, "0")}`, nota_corte: v, vagas }));
+const HISTORICO: Record<string, CorteAtual[]> = {
+  o1: [...serie("o1", "AC", [706.41, 712.56, 715.15, 717.24, 719.22], 221), ...serie("o1", "ESCOLA PUBLICA - RENDA ATE 1 SM - PPI", [610.1, 612.4, 613.9, 614.2, 615.0], 48)],
+  o2: serie("o2", "AC", [798.59, 801.94, 798.75, 800.7, 799.05], 30),
+  o3: serie("o3", "AC", [759.44, 764.86, 767.27, 767.96, 768.11], 40),
+  o4: serie("o4", "AC", [802.09, 801.28, 802.97, 807.14, 807.14], 15),
+  o5: serie("o5", "AC", [657, 671.6, 677.94, 682.16, 686.8], 20),
+};
+const TODOS = Object.values(HISTORICO).flat();
+const ATUAIS: CorteAtual[] = Object.values(HISTORICO).flatMap((l) => Object.values(
+  l.reduce<Record<string, CorteAtual>>((m, c) => ({ ...m, [c.modalidade]: c }), {}),
+));
+
+const NOTAS_DE_EXEMPLO: NotasDoAno[] = [{ ano: 2025, notas: { ling: 640, ch: 700, cn: 620, mat: 760, red: 880 } }];
+const paraForm = (n: Notas) => Object.fromEntries(AREAS.map((a) => [a, String(n[a]).replace(".", ",")])) as Record<Area, string>;
+
+function Previa() {
+  const tela = useSearchParams().get("tela") ?? "notas";
+  const [anoAberto, setAnoAberto] = useState(2026);
+  const [forms, setForms] = useState<Record<number, Record<Area, string>>>(
+    tela === "notas" ? { 2025: paraForm(NOTAS_DE_EXEMPLO[0].notas) } : {},
+  );
+  const [salvas, setSalvas] = useState<NotasDoAno[]>(tela === "notas" ? NOTAS_DE_EXEMPLO : []);
+  const [termo, setTermo] = useState(tela === "sem-cursos" ? "" : "");
+  const [uf, setUf] = useState("SP");
+  const [modalidade, setModalidade] = useState("AC");
+  const [ordem, setOrdem] = useState<"nome" | "chance">("nome");
+  const [aberto, setAberto] = useState<string | null>(null);
+
+  const formAtual = forms[anoAberto] ?? formularioVazio();
+  const mudarNota = (a: Area, v: string) => setForms((f) => ({ ...f, [anoAberto]: { ...(f[anoAberto] ?? formularioVazio()), [a]: v } }));
+  const salvar = () => {
+    const lidas = AREAS.map((a) => [a, notaValida(formAtual[a])] as const);
+    if (lidas.some(([, v]) => v === null)) return;
+    setSalvas((s) => [...s.filter((e) => e.ano !== anoAberto), { ano: anoAberto, notas: Object.fromEntries(lidas) as Notas }]);
+  };
+  const limpar = () => {
+    setSalvas((s) => s.filter((e) => e.ano !== anoAberto));
+    setForms((f) => ({ ...f, [anoAberto]: formularioVazio() }));
+  };
+
+  const ofertas = useMemo(() => {
+    const palavras = palavrasDaBusca(termo);
+    return OFERTAS.filter((o) => (!uf || o.uf === uf) && palavras.every((p) => `${o.curso} ${o.instituicao} ${o.sigla} ${o.municipio}`.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(p)));
+  }, [termo, uf]);
+
+  const modalidades = useMemo(() => ["AC", ...new Set(ATUAIS.map((c) => c.modalidade).filter((m) => m !== "AC"))], []);
+  const linhas = useMemo(() => {
+    const cortePor = new Map(ATUAIS.filter((c) => c.modalidade === modalidade).map((c) => [c.oferta_id, c]));
+    const lista = ofertas.map((o) => {
+      const melhor = melhorEdicao(salvas, pesosDe(o), +o.bonus_pct, minimosDe(o));
+      const corte = cortePor.get(o.id) ?? null;
+      return { o, melhor, corte, sit: melhor ? situacao(melhor.nota, corte?.nota_corte ?? null) : null };
+    });
+    if (ordem === "chance") lista.sort((a, b) => (b.sit?.diferenca ?? -Infinity) - (a.sit?.diferenca ?? -Infinity));
+    return lista;
+  }, [ofertas, modalidade, salvas, ordem]);
+
+  const historico = useMemo(() => {
+    const h: Record<string, PontoDoCorte[]> = {};
+    for (const c of TODOS) (h[`${c.oferta_id}|${c.modalidade}`] ??= []).push({ data: c.data, nota: c.nota_corte });
+    return h;
+  }, []);
+
+  return (
+    <MeuSisuView
+      anoAberto={anoAberto} setAnoAberto={setAnoAberto} formAtual={formAtual} mudarNota={mudarNota}
+      salvas={salvas} salvando={false} salvar={salvar} limpar={limpar}
+      termo={termo} setTermo={setTermo} uf={uf} setUf={setUf}
+      modalidade={modalidade} setModalidade={setModalidade} modalidades={modalidades}
+      ordem={ordem} setOrdem={setOrdem} temNotas={salvas.length > 0} semCursos={tela === "sem-cursos"}
+      buscando={false} buscou linhas={tela === "sem-cursos" ? [] : linhas} totalDeOfertas={ofertas.length}
+      aberto={aberto} abrirHistorico={(id) => setAberto((a) => (a === id ? null : id))} historico={historico}
+    />
+  );
+}
+
+export default function SisuPreviewPage() {
+  if (process.env.NODE_ENV === "production") notFound();
+  return (
+    <div className="min-h-[100dvh] bg-slate-100">
+      <Suspense fallback={null}><Previa /></Suspense>
+    </div>
+  );
+}

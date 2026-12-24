@@ -783,6 +783,13 @@ RLS de anônimo/aluno, view, checks). Inscrição do SISU 2027: **19 a 23/01/202
 6. **Busca**: `sisu_ofertas.busca` (minúsculo, sem acento) montada na importação; a tela quebra o
    que o aluno digitou em palavras `[a-z0-9]` (`palavrasDaBusca`) antes de virar `ilike`.
 
+7. **Desenho separado de dado.** A tela do aluno é `components/sisu/MeuSisuView.tsx` (só props); a página
+   busca e grava. A prévia sem login, só fora de produção, é `/dev/sisu-preview?tela=notas|vazio|sem-cursos`
+   (cursos, pesos e cortes reais de SP/2026; notas do aluno inventadas) — é dela que saem as capturas de 360 px.
+8. **Corte de edição anterior nunca aparece sem o ano.** Antes de 19/01 o corte mais recente é o de janeiro
+   de 2026: a tela diz "Corte … do SISU 2026 (último processo)" e avisa que o de 2027 entra a partir de
+   19/01 (`ehDeEdicaoAnterior()`; datas de outro ano levam o ano em `rotuloDaData(iso, EDICAO_ATUAL)`).
+
 Prova: `npx tsx scripts/test-sisu.ts` (dentro de `npm test`).
 
 ### 📅 Data da aula e aula no ar
