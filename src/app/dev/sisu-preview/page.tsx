@@ -129,7 +129,7 @@ function Previa() {
       ordem={ordem} setOrdem={setOrdem} temNotas={salvas.length > 0 || estimativa !== null} semCursos={tela === "sem-cursos"}
       buscando={false} buscou linhas={tela === "sem-cursos" ? [] : linhas} totalDeOfertas={ofertas.length}
       aberto={aberto} abrirHistorico={(id) => setAberto((a) => (a === id ? null : id))} historico={historico} anuais={anuais}
-      hoje={hoje}
+      hoje={hoje} hrefInteresses="/dev/interesses-preview"
       comparar={{
         ids, linhas: linhas.filter((l) => ids.includes(l.o.id)),
         alternar: (id) => setIds((l) => (l.includes(id) ? l.filter((x) => x !== id) : l.length < 2 ? [...l, id] : l)),

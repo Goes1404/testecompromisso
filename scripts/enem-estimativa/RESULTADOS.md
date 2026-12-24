@@ -36,4 +36,4 @@ Nenhuma tabela prevê a escala de 2026. Por isso a estimativa é sempre apresent
   muitas vezes dentro dela: o resultado mais comum é "depende", e isso é o que os dados permitem dizer.
 - Pouquíssimos acertos (célula com <30 candidatos): a tela diz que não há dados suficientes.
 - Redação não sai de acertos: é a nota que o aluno espera.
-- Ausência de candidato "treineiro"/atípico não foi filtrada: o grupo é o de quem fez as 4 provas.
+- O grupo é o de quem fez as 4 provas; treineiros e outros casos atípicos não foram filtrados à parte.

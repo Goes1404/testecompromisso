@@ -824,7 +824,15 @@ RLS de anônimo/aluno, view, checks). Inscrição do SISU 2027: **19 a 23/01/202
    data no fuso de Brasília). Ideias vieram do repositório `testepri`; a "chance %" de lá foi descartada de propósito
    (não tinha base). Prévia: `/dev/sisu-preview?tela=notas|vazio|sem-cursos|acertos|comparar` (`&hoje=AAAA-MM-DD`).
 
-Prova: `npx tsx scripts/test-sisu.ts` e `npx tsx scripts/test-sisu-estimativa.ts` (dentro de `npm test`).
+15. **Teste de interesses** (`/dashboard/student/sisu/interesses`, `src/lib/interesses.ts`, `TesteDeInteresses`): 24 frases
+   (4 por tipo de Holland/RIASEC), escala de 5 pontos, uma pergunta por vez. **Três cuidados que não se negociam:** (a) o
+   resultado é SUGESTÃO para conversar com a coordenação/orientador, nunca decisão, e a tela diz que não é exame
+   psicológico nem validado; (b) **nenhuma resposta nem resultado é gravado** (aluno menor, LGPD): sem banco, sem
+   `localStorage`/`sessionStorage`, sem rede — `scripts/test-interesses.ts` falha se a lib ou o componente tocarem em
+   qualquer um; (c) sem as 24 respostas não há resultado (nada é chutado) e respostas parecidas em tudo dão "sem perfil".
+   Os botões de cada perfil levam ao Meu SISU com `?busca=<palavra>`.
+
+Prova: `npx tsx scripts/test-sisu.ts`, `scripts/test-sisu-estimativa.ts` e `scripts/test-interesses.ts` (dentro de `npm test`).
 
 ### 📅 Data da aula e aula no ar
 

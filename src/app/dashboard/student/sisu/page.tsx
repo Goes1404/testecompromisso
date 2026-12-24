@@ -1,3 +1,5 @@
+"use client";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/app/lib/supabase";
 import { useAuth } from "@/lib/AuthProvider";
@@ -156,6 +158,12 @@ export default function MeuSisuPage() {
   const [ordem, setOrdem] = useState<"nome" | "chance">("nome");
   const pedido = useRef(0);
 
+  // `?busca=` vem do teste de interesses: preenche o campo uma vez (o valor só é usado em `palavrasDaBusca`).
+  useEffect(() => {
+    const b = new URLSearchParams(window.location.search).get("busca");
+    if (b) setTermo(b.slice(0, 60));
+  }, []);
+
   useEffect(() => {
     supabase.from("sisu_ofertas").select("id", { count: "exact", head: true }).eq("edicao", EDICAO_ATUAL).then(({ count, error }) => {
       if (!error && count === 0) setSemCursos(true);
@@ -268,7 +276,7 @@ export default function MeuSisuPage() {
       ordem={ordem} setOrdem={setOrdem} temNotas={temNotas} semCursos={semCursos}
       buscando={buscando} buscou={buscou} linhas={linhas} totalDeOfertas={ofertas.length}
       aberto={aberto} abrirHistorico={abrirHistorico} historico={historico} anuais={anuais}
-      hoje={hoje}
+      hoje={hoje} hrefInteresses="/dashboard/student/sisu/interesses"
       comparar={{
         ids: escolhidas.map((e) => e.o.id), alternar: alternarComparacao, linhas: linhasComparadas,
         remover: (id) => setEscolhidas((l) => l.filter((e) => e.o.id !== id)), limpar: () => setEscolhidas([]),

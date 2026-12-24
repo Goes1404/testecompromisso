@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ChevronDown, GraduationCap, Info, Loader2, Save, Search, Trash2 } from "lucide-react";
+import { AlertTriangle, ChevronDown, Compass, GraduationCap, Info, Loader2, Save, Search, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -12,6 +12,7 @@ import { fmt, formularioVazio, minimosDe, pesosDe, type CorteAtual, type Estimat
 export { fmt, formularioVazio, minimosDe, pesosDe };
 export type { CorteAtual, EstimativaDoCurso, LinhaDoCurso, Oferta };
 import { AcertosEstimados, type AcertosEstimadosProps } from "./AcertosEstimados";
+import Link from "next/link";
 import { ComparadorDeCursos } from "./ComparadorDeCursos";
 import { PrazosDoSisu } from "./PrazosDoSisu";
 import { SimuladorDeNota } from "./SimuladorDeNota";
@@ -57,6 +58,8 @@ export interface MeuSisuViewProps {
   acertos: AcertosEstimadosProps;
   /** Hoje (AAAA-MM-DD, fuso de Brasília), para o calendário de prazos. */
   hoje: string;
+  /** Para onde vai o link do teste de interesses. */
+  hrefInteresses: string;
   /** Comparador de dois cursos: `ids` dos escolhidos, `linhas` já montadas, e as ações. */
   comparar: { ids: string[]; alternar: (ofertaId: string) => void; linhas: LinhaDoCurso[]; remover: (ofertaId: string) => void; limpar: () => void };
 }
@@ -65,7 +68,7 @@ export function MeuSisuView(p: MeuSisuViewProps) {
   const {
     anoAberto, setAnoAberto, formAtual, mudarNota, salvas, salvando, salvar, limpar, termo, setTermo, uf, setUf,
     modalidade, setModalidade, modalidades, ordem, setOrdem, temNotas, semCursos, buscando, buscou, linhas, totalDeOfertas,
-    aberto, abrirHistorico, historico, anuais, acertos, hoje, comparar,
+    aberto, abrirHistorico, historico, anuais, acertos, hoje, comparar, hrefInteresses,
   } = p;
   return (
 
@@ -134,6 +137,9 @@ export function MeuSisuView(p: MeuSisuViewProps) {
       {/* Busca */}
       <section className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
         <h2 className="text-xl md:text-2xl font-black italic text-slate-900">Buscar curso</h2>
+        <Link href={hrefInteresses} className="flex items-center gap-2 rounded-2xl bg-orange-50 p-3 text-sm font-bold text-orange-900 hover:bg-orange-100">
+          <Compass className="h-4 w-4 shrink-0" /> Não sabe qual curso procurar? Descubra do que você gosta
+        </Link>
         <div className="flex flex-col sm:flex-row gap-2">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
