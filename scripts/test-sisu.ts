@@ -10,7 +10,7 @@
 import {
   numeroDe, notaValida, notaPonderada, minimosNaoAtendidos, melhorEdicao, situacao, variacaoDoCorte,
   textoDeBusca, palavrasDaBusca, modalidadeNormalizada, lerOfertas, lerCortes, rotuloDaData, ehDeEdicaoAnterior, ehDataISO,
-  hojeEmBrasilia, MODELO_DE_OFERTAS, MODELO_DE_CORTES, type Notas, type Pesos, type Minimos,
+  hojeEmBrasilia, MODELO_DE_OFERTAS, MODELO_DE_CORTES, lerCortesAnuais, tendenciaDoCorte, MODELO_DE_CORTES_ANUAIS, type Notas, type Pesos, type Minimos,
 } from "../src/lib/sisu";
 
 let falhas = 0;
@@ -144,6 +144,47 @@ eq("data no futuro recusada", cortesRuins.erros.find((e) => e.linha === 7)?.moti
 eq("vagas fracionadas recusadas", cortesRuins.erros.find((e) => e.linha === 8)?.motivo, "Vagas inválidas.");
 eq("data impossível recusada", cortesRuins.erros.find((e) => e.linha === 10)?.motivo, 'Data "2027-13-40" inválida.');
 eq("sem modalidade, vale ampla concorrência", lerCortes("codigo;nota_corte\n9;700", hoje, hoje).cortes[0]?.modalidade, "AC");
+
+/* ─── cortes anuais e tendência ─── */
+const hojeT = "2026-12-24";
+const anuais = lerCortesAnuais("codigo;modalidade;ano;nota_corte;vagas\nms-1;AC;2025;801,20;40\nms-1;AC;2026;812,35;40\nms-1;AC;2026;1;1\nms-1;AC;2027;800;10\nms-2;;2024;0;5\nms-3;AC;1999;700;5\nms-4;AC;2024;700;-3\n", hojeT);
+eq("cortes anuais válidos", anuais.cortes.map((c) => [c.codigo, c.modalidade, c.ano, c.nota_corte, c.vagas]), [["ms-1", "AC", 2025, 801.2, 40], ["ms-1", "AC", 2026, 812.35, 40]]);
+eq("mesmo curso, modalidade e ano duas vezes é recusado", anuais.erros.find((e) => e.linha === 4)?.motivo, "ms-1 / AC aparece duas vezes em 2026.");
+eq("corte final de edição futura é recusado", anuais.erros.find((e) => e.linha === 5)?.motivo, "O corte final de 2027 ainda não existe.");
+eq("corte 0 recusado", anuais.erros.find((e) => e.linha === 6)?.motivo, "Nota de corte inválida (use 0,01 a 1000).");
+eq("ano muito antigo recusado", anuais.erros.find((e) => e.linha === 7)?.motivo, 'Ano "1999" inválido.');
+eq("vagas negativas recusadas", anuais.erros.find((e) => e.linha === 8)?.motivo, "Vagas inválidas.");
+eq("coluna 'edicao' vale como 'ano'", lerCortesAnuais("codigo;edicao;nota\nx;2025;700", hojeT).cortes[0]?.ano, 2025);
+eq("faltando coluna obrigatória", lerCortesAnuais("codigo;nota_corte\nx;700", hojeT).faltando, ["ano"]);
+eq("modelo de cortes anuais é lido sem erro", lerCortesAnuais(MODELO_DE_CORTES_ANUAIS, hojeT).erros.length, 0);
+const serie = [{ ano: 2022, nota: 629 }, { ano: 2023, nota: 633 }, { ano: 2024, nota: 638 }, { ano: 2025, nota: 642 }];
+eq("tendência subindo", tendenciaDoCorte(serie)?.direcao, "subindo");
+eq("tendência: variação", tendenciaDoCorte(serie)?.delta, 13);
+eq("tendência: texto com o intervalo", tendenciaDoCorte(serie)?.texto, "O corte subiu 13,00 pontos entre 2022 e 2025.");
+eq("tendência caindo", tendenciaDoCorte([{ ano: 2024, nota: 700 }, { ano: 2025, nota: 680.5 }])?.texto, "O corte caiu 19,50 pontos entre 2024 e 2025.");
+eq("até 5 pontos é estável", tendenciaDoCorte([{ ano: 2024, nota: 700 }, { ano: 2025, nota: 703.99 }])?.direcao, "estavel");
+eq("5 pontos já é movimento", tendenciaDoCorte([{ ano: 2024, nota: 700 }, { ano: 2025, nota: 705 }])?.direcao, "subindo");
+eq("um ponto só não faz tendência", tendenciaDoCorte([{ ano: 2025, nota: 700 }]), null);
+eq("sem série não faz tendência", tendenciaDoCorte([]), null);
+eq("ano faltando não é inventado: o intervalo é o real", tendenciaDoCorte([{ ano: 2021, nota: 600 }, { ano: 2025, nota: 650 }])?.texto, "O corte subiu 50,00 pontos entre 2021 e 2025.");
+eq("só as últimas 5 edições", tendenciaDoCorte(Array.from({ length: 8 }, (_, i) => ({ ano: 2019 + i, nota: 600 + i * 10 })))?.pontos.map((p) => p.ano), [2022, 2023, 2024, 2025, 2026]);
+eq("série fora de ordem é ordenada", tendenciaDoCorte([{ ano: 2025, nota: 650 }, { ano: 2023, nota: 640 }])?.de, 2023);
+eq("nota 0 ou inválida fica fora da série", tendenciaDoCorte([{ ano: 2023, nota: 0 }, { ano: 2024, nota: 700 }, { ano: 2025, nota: 710 }])?.de, 2024);
+
+/* ─── procedência (fonte e data da coleta) ─── */
+const comFonte = lerCortesAnuais("codigo;modalidade;ano;nota_corte;fonte;coletado_em\nms-1;AC;2025;700;MeuSISU;24/12/2026\nms-2;AC;2025;710;;\nms-3;AC;2025;720;MeuSISU;2027-03-01\nms-4;AC;2025;730;MeuSISU;ontem\n", "2026-12-24");
+eq("fonte e data da coleta são lidas (data BR vira ISO)", [comFonte.cortes[0]?.fonte, comFonte.cortes[0]?.coletado_em], ["MeuSISU", "2026-12-24"]);
+eq("fonte vazia vira null", [comFonte.cortes[1]?.fonte, comFonte.cortes[1]?.coletado_em], [null, null]);
+eq("coleta no futuro é recusada", comFonte.erros.find((e) => e.linha === 4)?.motivo, "Data da coleta no futuro.");
+eq("data de coleta ilegível é recusada", comFonte.erros.find((e) => e.linha === 5)?.motivo, 'Data da coleta "ontem" inválida.');
+eq("planilha com a coluna fonte é marcada com procedência", comFonte.procedencia, true);
+eq("planilha sem as colunas não grava procedência", lerCortesAnuais(MODELO_DE_CORTES_ANUAIS, "2026-12-24").procedencia, false);
+eq("cortes diários também aceitam fonte", lerCortes("codigo;nota_corte;fonte\nx;700;MeuSISU", "2026-01-19", "2026-12-24").cortes[0]?.fonte, "MeuSISU");
+const ofSp = lerOfertas("codigo;instituicao;curso;peso_ling;peso_ch;peso_cn;peso_mat;peso_red;pesos_de_edicao;fonte\nms-1;UFABC;BCT;1;1;1,5;1,5;1;2026;MeuSISU\nms-2;UFABC;BCT2;1;1;1;1;1;2031;MeuSISU\nms-3;UFABC;BCT3;1;1;1;1;1;;", "2026-12-24");
+eq("edição dos pesos é lida", [ofSp.ofertas[0]?.pesos_de_edicao, ofSp.ofertas[0]?.fonte], [2026, "MeuSISU"]);
+eq("edição dos pesos no futuro é recusada", ofSp.erros.find((e) => e.linha === 3)?.motivo, 'Edição dos pesos "2031" inválida.');
+eq("edição dos pesos vazia fica null", ofSp.ofertas.find((o) => o.codigo === "ms-3")?.pesos_de_edicao, null);
+eq("cursos sem as colunas continuam valendo", lerOfertas(MODELO_DE_OFERTAS, "2026-12-24").procedencia, false);
 
 console.log(falhas === 0 ? "\nTODOS OS TESTES PASSARAM" : `\n${falhas} FALHA(S)`);
 process.exit(falhas === 0 ? 0 : 1);

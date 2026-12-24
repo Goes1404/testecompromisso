@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   ANOS_DE_ENEM, AREAS, EDICAO_ATUAL, ROTULO_DA_AREA, ehDeEdicaoAnterior, notaValida, rotuloDaData, rotuloDaModalidade, variacaoDoCorte,
-  type Area, type Faixa, type Minimos, type NotasDoAno, type Pesos, type PontoDoCorte,
+  type Area, type Faixa, type Minimos, type NotasDoAno, type Pesos, type PontoAnual, type PontoDoCorte,
 } from "@/lib/sisu";
+import { TendenciaDeAnos } from "./TendenciaDeAnos";
 import type { MelhorEdicao, Situacao } from "@/lib/sisu";
 
 /**
@@ -55,13 +56,15 @@ export interface MeuSisuViewProps {
   temNotas: boolean; semCursos: boolean; buscando: boolean; buscou: boolean;
   linhas: LinhaDoCurso[]; totalDeOfertas: number;
   aberto: string | null; abrirHistorico: (ofertaId: string) => void; historico: Record<string, PontoDoCorte[]>;
+  /** Corte final de cada edição, por curso e modalidade (mesma chave de `historico`). */
+  anuais: Record<string, PontoAnual[]>;
 }
 
 export function MeuSisuView(p: MeuSisuViewProps) {
   const {
     anoAberto, setAnoAberto, formAtual, mudarNota, salvas, salvando, salvar, limpar, termo, setTermo, uf, setUf,
     modalidade, setModalidade, modalidades, ordem, setOrdem, temNotas, semCursos, buscando, buscou, linhas, totalDeOfertas,
-    aberto, abrirHistorico, historico,
+    aberto, abrirHistorico, historico, anuais,
   } = p;
   return (
 
@@ -162,6 +165,7 @@ export function MeuSisuView(p: MeuSisuViewProps) {
             const chave = `${o.id}|${modalidade}`;
             const hist = historico[chave];
             const variacao = hist ? variacaoDoCorte(hist) : null;
+            const serieAnual = anuais[chave];
             return (
               <li key={o.id} className="rounded-3xl border border-slate-200 p-4 space-y-3">
                 <div>
@@ -213,6 +217,8 @@ export function MeuSisuView(p: MeuSisuViewProps) {
                   <div className="rounded-2xl bg-slate-50 p-3 text-sm space-y-1">
                     {!hist ? <p className="text-slate-500">Carregando…</p> : (
                       <>
+                        {serieAnual && <TendenciaDeAnos serie={serieAnual} modalidade={rotuloDaModalidade(modalidade)} />}
+                        {serieAnual && hist.length > 0 && <p className="pt-2 text-xs font-black uppercase tracking-widest text-slate-500">Dia a dia ({corte ? corte.data.slice(0, 4) : ""})</p>}
                         <ul className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1">
                           {hist.map((p) => <li key={p.data}><span className="text-slate-500">{rotuloDaData(p.data, EDICAO_ATUAL)}</span> <b>{fmt(p.nota)}</b></li>)}
                         </ul>

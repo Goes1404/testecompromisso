@@ -217,6 +217,7 @@ const ALIAS: Record<string, string> = {
   nota: "nota_corte", corte: "nota_corte", nota_de_corte: "nota_corte", nota_corte_parcial: "nota_corte",
   qt_vagas: "vagas", vagas_ofertadas: "vagas",
   data_da_nota: "data", dia: "data",
+  edicao: "ano", ano_da_edicao: "ano", ano_do_corte: "ano",
 };
 
 function dividirLinha(linha: string, sep: string): string[] {
@@ -266,11 +267,28 @@ export function lerTabela(texto: string, obrigatorias: string[]): TabelaLida {
 
 const limpar = (s: string | undefined, max = 200) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
-export interface OfertaLida {
+/** De onde veio o número e quando foi coletado. Colunas opcionais da planilha; ausentes = não grava nada. */
+export interface Procedencia { fonte: string | null; coletado_em: string | null }
+function lerProcedencia(c: Record<string, string>, hoje: string): Procedencia | { erro: string } {
+  const fonte = limpar(c.fonte, 40) || null;
+  const bruto = limpar(c.coletado_em, 10);
+  if (!bruto) return { fonte, coletado_em: null };
+  const iso = /^\d{2}\/\d{2}\/\d{4}$/.test(bruto) ? bruto.split("/").reverse().join("-") : bruto;
+  if (!ehDataISO(iso)) return { erro: `Data da coleta "${bruto}" inválida.` };
+  const amanha = new Date(`${hoje}T00:00:00Z`);
+  amanha.setUTCDate(amanha.getUTCDate() + 1);
+  if (iso > amanha.toISOString().slice(0, 10)) return { erro: "Data da coleta no futuro." };
+  return { fonte, coletado_em: iso };
+}
+const temProcedencia = (t: TabelaLida) => t.linhas.some((l) => "fonte" in l.campos || "coletado_em" in l.campos);
+
+export type OfertaLida = {
   codigo: string; instituicao: string; sigla: string | null; uf: string | null; municipio: string | null;
   curso: string; grau: string | null; turno: string | null;
   pesos: Pesos; bonus_pct: number; minimos: Minimos; busca: string;
-}
+  /** Edição do ENEM/SISU de onde vieram os pesos; menor que a edição atual = pesos provisórios. */
+  pesos_de_edicao: number | null;
+} & Procedencia;
 export const COLUNAS_DE_OFERTAS = [
   "codigo", "instituicao", "sigla", "uf", "municipio", "curso", "grau", "turno",
   "peso_ling", "peso_ch", "peso_cn", "peso_mat", "peso_red", "bonus_pct",
@@ -278,7 +296,7 @@ export const COLUNAS_DE_OFERTAS = [
 ] as const;
 
 /** Cursos e pesos. Linha com problema é recusada com o motivo; as boas seguem. */
-export function lerOfertas(texto: string): { ofertas: OfertaLida[]; erros: ErroDeLinha[]; faltando: string[] } {
+export function lerOfertas(texto: string, hoje: string = hojeEmBrasilia()): { ofertas: OfertaLida[]; erros: ErroDeLinha[]; faltando: string[]; procedencia: boolean } {
   const t = lerTabela(texto, ["codigo", "instituicao", "curso", "peso_ling", "peso_ch", "peso_cn", "peso_mat", "peso_red"]);
   const erros = [...t.erros];
   const ofertas: OfertaLida[] = [];
@@ -312,6 +330,11 @@ export function lerOfertas(texto: string): { ofertas: OfertaLida[]; erros: ErroD
       minimos[a] = v;
     }
     if (ruim) { erros.push({ linha, motivo: ruim }); continue; }
+    const proc = lerProcedencia(c, hoje);
+    if ("erro" in proc) { erros.push({ linha, motivo: proc.erro }); continue; }
+    const pdeTxt = c.pesos_de_edicao ?? "";
+    const pdeNum = pdeTxt === "" ? null : numeroDe(pdeTxt);
+    if (pdeTxt !== "" && (pdeNum === null || !Number.isInteger(pdeNum) || pdeNum < 2009 || pdeNum > EDICAO_ATUAL)) { erros.push({ linha, motivo: `Edição dos pesos "${pdeTxt}" inválida.` }); continue; }
     vistos.add(codigo);
     const sigla = limpar(c.sigla, 40) || null;
     const municipio = limpar(c.municipio) || null;
@@ -320,18 +343,19 @@ export function lerOfertas(texto: string): { ofertas: OfertaLida[]; erros: ErroD
       grau: limpar(c.grau, 60) || null, turno: limpar(c.turno, 60) || null,
       pesos, bonus_pct: bonus, minimos,
       busca: textoDeBusca(curso, instituicao, sigla, municipio, uf),
+      pesos_de_edicao: pdeNum, ...proc,
     });
   }
-  return { ofertas, erros, faltando: t.faltando };
+  return { ofertas, erros, faltando: t.faltando, procedencia: temProcedencia(t) || t.linhas.some((l) => "pesos_de_edicao" in l.campos) };
 }
 
-export interface CorteLido { linha: number; codigo: string; modalidade: string; nota_corte: number; vagas: number | null; data: string }
+export type CorteLido = { linha: number; codigo: string; modalidade: string; nota_corte: number; vagas: number | null; data: string } & Procedencia;
 
 /**
  * Notas de corte do dia. `dataPadrao` vale para toda linha sem coluna `data`.
  * Nota de corte 0 ou vazia é recusada: o SISU mostra "—" quando ainda não há corte.
  */
-export function lerCortes(texto: string, dataPadrao: string, hoje: string = hojeEmBrasilia()): { cortes: CorteLido[]; erros: ErroDeLinha[]; faltando: string[] } {
+export function lerCortes(texto: string, dataPadrao: string, hoje: string = hojeEmBrasilia()): { cortes: CorteLido[]; erros: ErroDeLinha[]; faltando: string[]; procedencia: boolean } {
   const t = lerTabela(texto, ["codigo", "nota_corte"]);
   const erros = [...t.erros];
   const cortes: CorteLido[] = [];
@@ -353,12 +377,75 @@ export function lerCortes(texto: string, dataPadrao: string, hoje: string = hoje
     const vagasTxt = c.vagas ?? "";
     const vagas = vagasTxt === "" ? null : numeroDe(vagasTxt);
     if (vagas !== null && (!Number.isInteger(vagas) || vagas < 0)) { erros.push({ linha, motivo: "Vagas inválidas." }); continue; }
+    const proc = lerProcedencia(c, hoje);
+    if ("erro" in proc) { erros.push({ linha, motivo: proc.erro }); continue; }
     const chave = `${codigo}|${modalidade}|${dataISO}`;
     if (vistos.has(chave)) { erros.push({ linha, motivo: `${codigo} / ${modalidade} aparece duas vezes na mesma data.` }); continue; }
     vistos.add(chave);
-    cortes.push({ linha, codigo, modalidade, nota_corte: arredondar(nota), vagas, data: dataISO });
+    cortes.push({ linha, codigo, modalidade, nota_corte: arredondar(nota), vagas, data: dataISO, ...proc });
   }
-  return { cortes, erros, faltando: t.faltando };
+  return { cortes, erros, faltando: t.faltando, procedencia: temProcedencia(t) };
+}
+
+export type CorteAnualLido = { linha: number; codigo: string; modalidade: string; ano: number; nota_corte: number; vagas: number | null } & Procedencia;
+
+/**
+ * Nota de corte FINAL de cada edição (uma por curso, modalidade e ano), para a tendência de anos.
+ * Edição que ainda não aconteceu é recusada: o corte final de 2027 só existe depois de 29/01/2027.
+ */
+export function lerCortesAnuais(texto: string, hoje: string = hojeEmBrasilia()): { cortes: CorteAnualLido[]; erros: ErroDeLinha[]; faltando: string[]; procedencia: boolean } {
+  const t = lerTabela(texto, ["codigo", "ano", "nota_corte"]);
+  const erros = [...t.erros];
+  const cortes: CorteAnualLido[] = [];
+  const vistos = new Set<string>();
+  const anoDeHoje = Number(hoje.slice(0, 4));
+  for (const { linha, campos: c } of t.linhas) {
+    const codigo = limpar(c.codigo, 40);
+    if (!codigo) { erros.push({ linha, motivo: "Falta o código do curso." }); continue; }
+    const ano = numeroDe(c.ano);
+    if (ano === null || !Number.isInteger(ano) || ano < 2009) { erros.push({ linha, motivo: `Ano "${c.ano}" inválido.` }); continue; }
+    if (ano > anoDeHoje) { erros.push({ linha, motivo: `O corte final de ${ano} ainda não existe.` }); continue; }
+    const nota = numeroDe(c.nota_corte);
+    if (nota === null || nota <= 0 || nota > NOTA_MAXIMA) { erros.push({ linha, motivo: "Nota de corte inválida (use 0,01 a 1000)." }); continue; }
+    const modalidade = modalidadeNormalizada(c.modalidade || "AC");
+    if (!modalidade) { erros.push({ linha, motivo: "Modalidade vazia." }); continue; }
+    const vagasTxt = c.vagas ?? "";
+    const vagas = vagasTxt === "" ? null : numeroDe(vagasTxt);
+    if (vagas !== null && (!Number.isInteger(vagas) || vagas < 0)) { erros.push({ linha, motivo: "Vagas inválidas." }); continue; }
+    const proc = lerProcedencia(c, hoje);
+    if ("erro" in proc) { erros.push({ linha, motivo: proc.erro }); continue; }
+    const chave = `${codigo}|${modalidade}|${ano}`;
+    if (vistos.has(chave)) { erros.push({ linha, motivo: `${codigo} / ${modalidade} aparece duas vezes em ${ano}.` }); continue; }
+    vistos.add(chave);
+    cortes.push({ linha, codigo, modalidade, ano, nota_corte: arredondar(nota), vagas, ...proc });
+  }
+  return { cortes, erros, faltando: t.faltando, procedencia: temProcedencia(t) };
+}
+
+export interface PontoAnual { ano: number; nota: number }
+export type DirecaoDoCorte = "subindo" | "caindo" | "estavel";
+export interface Tendencia { pontos: PontoAnual[]; delta: number; de: number; ate: number; direcao: DirecaoDoCorte; texto: string }
+/** Variação de até 5 pontos entre a primeira e a última edição é "estável": é menos que o passo de um dia de inscrição. */
+export const LIMITE_DE_ESTAVEL = 5;
+
+/**
+ * Para onde o corte anda: compara a primeira e a última das últimas `quantos` edições da MESMA modalidade.
+ * Ano que falta na série não é inventado — o texto diz o intervalo real ("entre 2022 e 2025").
+ */
+export function tendenciaDoCorte(serie: PontoAnual[], quantos = 5): Tendencia | null {
+  const porAno = new Map<number, number>();
+  for (const p of serie) if (Number.isFinite(p.nota) && p.nota > 0) porAno.set(p.ano, p.nota);
+  const pontos = [...porAno.entries()].map(([ano, nota]) => ({ ano, nota })).sort((a, b) => a.ano - b.ano).slice(-Math.max(2, quantos));
+  if (pontos.length < 2) return null;
+  const primeiro = pontos[0], ultimo = pontos[pontos.length - 1];
+  const delta = arredondar(ultimo.nota - primeiro.nota);
+  const direcao: DirecaoDoCorte = Math.abs(delta) < LIMITE_DE_ESTAVEL ? "estavel" : delta > 0 ? "subindo" : "caindo";
+  const pts = Math.abs(delta).toFixed(2).replace(".", ",");
+  const intervalo = `entre ${primeiro.ano} e ${ultimo.ano}`;
+  const texto = direcao === "estavel"
+    ? `O corte ficou praticamente igual ${intervalo} (variou ${pts} pontos).`
+    : direcao === "subindo" ? `O corte subiu ${pts} pontos ${intervalo}.` : `O corte caiu ${pts} pontos ${intervalo}.`;
+  return { pontos, delta, de: primeiro.ano, ate: ultimo.ano, direcao, texto };
 }
 
 export const MODELO_DE_OFERTAS =
@@ -366,3 +453,5 @@ export const MODELO_DE_OFERTAS =
   "12345;Universidade Federal de Exemplo;UFEX;SP;São Paulo;Medicina;Bacharelado;Integral;3;3;3;3;2;0;;;;;\n";
 export const MODELO_DE_CORTES =
   "codigo;modalidade;nota_corte;vagas\n12345;AC;812,35;40\n12345;L1;745,10;10\n";
+export const MODELO_DE_CORTES_ANUAIS =
+  "codigo;modalidade;ano;nota_corte;vagas\n12345;AC;2025;801,20;40\n12345;AC;2026;812,35;40\n";

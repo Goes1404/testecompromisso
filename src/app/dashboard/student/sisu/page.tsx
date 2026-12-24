@@ -4,7 +4,7 @@ import { useAuth } from "@/lib/AuthProvider";
 import { useToast } from "@/hooks/use-toast";
 import {
   ANOS_DE_ENEM, AREAS, EDICAO_ATUAL, ROTULO_DA_AREA, melhorEdicao, notaValida, palavrasDaBusca, situacao,
-  type Area, type Notas, type NotasDoAno, type PontoDoCorte,
+  type Area, type Notas, type NotasDoAno, type PontoAnual, type PontoDoCorte,
 } from "@/lib/sisu";
 import {
   LIMITE_DE_RESULTADOS, MeuSisuView, formularioVazio, minimosDe, pesosDe, type CorteAtual, type Oferta,
@@ -140,6 +140,7 @@ export default function MeuSisuPage() {
   /* ─── histórico do corte (carrega ao abrir) ─── */
   const [aberto, setAberto] = useState<string | null>(null);
   const [historico, setHistorico] = useState<Record<string, PontoDoCorte[]>>({});
+  const [anuais, setAnuais] = useState<Record<string, PontoAnual[]>>({});
   const abrirHistorico = async (ofertaId: string) => {
     if (aberto === ofertaId) { setAberto(null); return; }
     setAberto(ofertaId);
@@ -147,6 +148,9 @@ export default function MeuSisuPage() {
     if (historico[chave]) return;
     const { data } = await supabase.from("sisu_cortes").select("data, nota_corte").eq("oferta_id", ofertaId).eq("modalidade", modalidade).order("data", { ascending: true }).limit(60);
     setHistorico((h) => ({ ...h, [chave]: (data ?? []).map((r) => ({ data: r.data as string, nota: +r.nota_corte })) }));
+    // Corte final de cada edição (tabela opcional: sem ela — migration não aplicada — a tendência só não aparece).
+    const anos = await supabase.from("sisu_cortes_anuais").select("ano, nota_corte").eq("oferta_id", ofertaId).eq("modalidade", modalidade).order("ano", { ascending: true }).limit(20);
+    if (!anos.error) setAnuais((a) => ({ ...a, [chave]: (anos.data ?? []).map((r) => ({ ano: r.ano as number, nota: +r.nota_corte })) }));
   };
 
   const temNotas = salvas.length > 0;
@@ -159,7 +163,7 @@ export default function MeuSisuPage() {
       modalidade={modalidade} setModalidade={setModalidade} modalidades={modalidades}
       ordem={ordem} setOrdem={setOrdem} temNotas={temNotas} semCursos={semCursos}
       buscando={buscando} buscou={buscou} linhas={linhas} totalDeOfertas={ofertas.length}
-      aberto={aberto} abrirHistorico={abrirHistorico} historico={historico}
+      aberto={aberto} abrirHistorico={abrirHistorico} historico={historico} anuais={anuais}
     />
   );
 }

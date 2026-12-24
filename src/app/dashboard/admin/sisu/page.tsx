@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/lib/AuthProvider";
 import { useToast } from "@/hooks/use-toast";
 import {
-  EDICAO_ATUAL, MODELO_DE_CORTES, MODELO_DE_OFERTAS, hojeEmBrasilia, lerCortes, lerOfertas, rotuloDaData,
+  EDICAO_ATUAL, MODELO_DE_CORTES, MODELO_DE_CORTES_ANUAIS, MODELO_DE_OFERTAS, hojeEmBrasilia, lerCortes, lerCortesAnuais, lerOfertas, rotuloDaData,
   type ErroDeLinha,
 } from "@/lib/sisu";
 
@@ -182,6 +182,10 @@ export default function SisuAdminPage() {
     const l = lerOfertas(t);
     return { validas: l.ofertas.length, erros: l.erros, faltando: l.faltando };
   }, []);
+  const previaDeAnuais = useCallback((t: string): Previa => {
+    const l = lerCortesAnuais(t);
+    return { validas: l.cortes.length, erros: l.erros, faltando: l.faltando };
+  }, []);
   const previaDeCortes = useCallback((t: string): Previa => {
     const l = lerCortes(t, data);
     return { validas: l.cortes.length, erros: l.erros, faltando: l.faltando };
@@ -247,6 +251,16 @@ export default function SisuAdminPage() {
         previa={previaDeCortes}
         enviar={(texto) => enviar({ acao: "cortes", texto, data })}
         rotuloDoBotao="Gravar notas de corte"
+      />
+
+      <CartaoDeImportacao
+        titulo="3. Cortes dos anos anteriores"
+        descricao="O corte final de cada edição (2019 em diante), para o aluno ver se o corte do curso sobe ou cai. Uma vez só; depois dos cursos. Cada modalidade é comparada só com ela mesma. Planilhas com mais de 6.000 linhas precisam ser enviadas em partes."
+        nomeDoModelo="sisu-cortes-anuais-modelo.csv"
+        modelo={MODELO_DE_CORTES_ANUAIS}
+        previa={previaDeAnuais}
+        enviar={(texto) => enviar({ acao: "cortes_anuais", texto })}
+        rotuloDoBotao="Gravar cortes dos anos anteriores"
       />
     </div>
   );

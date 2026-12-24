@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { exigirAdmin } from "@/lib/server-auth";
 import { supabaseServico } from "@/lib/matricula-servidor";
-import { EDICAO_ATUAL, ehDataISO, hojeEmBrasilia, lerCortes, lerOfertas, type ErroDeLinha } from "@/lib/sisu";
+import { EDICAO_ATUAL, ehDataISO, hojeEmBrasilia, lerCortes, lerCortesAnuais, lerOfertas, type ErroDeLinha } from "@/lib/sisu";
 
 /**
  * SISU: importação feita pela secretaria (só admin/staff).
@@ -9,6 +9,10 @@ import { EDICAO_ATUAL, ehDataISO, hojeEmBrasilia, lerCortes, lerOfertas, type Er
  * GET  → o que já está guardado (para a tela mostrar "último corte: 20/01").
  * POST { acao: "ofertas", texto }         → cursos e pesos (cria ou atualiza pelo código).
  * POST { acao: "cortes", texto, data? }   → notas de corte do dia (`data` padrão = hoje em Brasília).
+ * POST { acao: "cortes_anuais", texto }   → corte FINAL de cada edição, para a tendência de anos.
+ *
+ * A planilha pode trazer as colunas opcionais `fonte` e `coletado_em` (e `pesos_de_edicao` nos cursos):
+ * quando trazem, são gravadas junto; quando não, nada disso é enviado ao banco (a importação antiga segue valendo).
  *
  * O servidor refaz a leitura da planilha com as mesmas funções da prévia da tela
  * (`lerOfertas`/`lerCortes`): nada que o navegador já "tratou" é gravado como veio.
@@ -25,6 +29,20 @@ const ERROS_NA_RESPOSTA = 60;
 const semTabela = (e: { code?: string; message?: string } | null | undefined) =>
   !!e && (e.code === "42P01" || e.code === "PGRST205");
 const FALTA_MIGRATION = "Falta aplicar a atualização do banco do SISU. Avise o suporte.";
+
+type Servico = NonNullable<ReturnType<typeof supabaseServico>>;
+/** código do SISU → id da oferta desta edição (em lotes: `.in()` com milhares de códigos estoura o limite de URL). */
+async function idsDasOfertas(supa: Servico, codigos: string[]): Promise<{ idDe: Map<string, string>; erro?: { status: number; mensagem: string } }> {
+  const idDe = new Map<string, string>();
+  for (let i = 0; i < codigos.length; i += 150) {
+    const { data: achados, error } = await supa.from("sisu_ofertas").select("id, codigo")
+      .eq("edicao", EDICAO_ATUAL).in("codigo", codigos.slice(i, i + 150));
+    if (semTabela(error)) return { idDe, erro: { status: 503, mensagem: FALTA_MIGRATION } };
+    if (error) return { idDe, erro: { status: 500, mensagem: "Não consegui conferir os cursos." } };
+    for (const o of achados ?? []) idDe.set(o.codigo, o.id);
+  }
+  return { idDe };
+}
 
 const resumirErros = (erros: ErroDeLinha[]) => ({ total: erros.length, primeiros: erros.slice(0, ERROS_NA_RESPOSTA) });
 
@@ -73,6 +91,7 @@ export async function POST(req: Request) {
         bonus_pct: o.bonus_pct,
         min_ling: o.minimos.ling, min_ch: o.minimos.ch, min_cn: o.minimos.cn, min_mat: o.minimos.mat, min_red: o.minimos.red,
         busca: o.busca, atualizado_em: agora,
+        ...(lido.procedencia ? { fonte: o.fonte, coletado_em: o.coletado_em, pesos_de_edicao: o.pesos_de_edicao } : {}),
       }));
       const { error } = await supa.from("sisu_ofertas").upsert(linhas, { onConflict: "edicao,codigo" });
       if (semTabela(error)) return NextResponse.json({ error: FALTA_MIGRATION }, { status: 503 });
@@ -89,23 +108,18 @@ export async function POST(req: Request) {
     const lido = lerCortes(texto, data, hoje);
     if (lido.faltando.length) return NextResponse.json({ error: `Faltam colunas: ${lido.faltando.join(", ")}.` }, { status: 400 });
 
-    // código do SISU → id da oferta desta edição (em lotes: `.in()` com milhares de códigos estoura o limite de URL).
-    const codigos = [...new Set(lido.cortes.map((c) => c.codigo))];
-    const idDe = new Map<string, string>();
-    for (let i = 0; i < codigos.length; i += 150) {
-      const { data: achados, error } = await supa.from("sisu_ofertas").select("id, codigo")
-        .eq("edicao", EDICAO_ATUAL).in("codigo", codigos.slice(i, i + 150));
-      if (semTabela(error)) return NextResponse.json({ error: FALTA_MIGRATION }, { status: 503 });
-      if (error) return NextResponse.json({ error: "Não consegui conferir os cursos." }, { status: 500 });
-      for (const o of achados ?? []) idDe.set(o.codigo, o.id);
-    }
+    const { idDe, erro: erroIds } = await idsDasOfertas(supa, [...new Set(lido.cortes.map((c) => c.codigo))]);
+    if (erroIds) return NextResponse.json({ error: erroIds.mensagem }, { status: erroIds.status });
 
     const erros = [...lido.erros];
     const linhas = [];
     for (const c of lido.cortes) {
       const id = idDe.get(c.codigo);
       if (!id) { erros.push({ linha: c.linha, motivo: `O curso ${c.codigo} não está cadastrado. Importe os cursos primeiro.` }); continue; }
-      linhas.push({ oferta_id: id, modalidade: c.modalidade, data: c.data, nota_corte: c.nota_corte, vagas: c.vagas, lancado_por: gate.user.id });
+      linhas.push({
+        oferta_id: id, modalidade: c.modalidade, data: c.data, nota_corte: c.nota_corte, vagas: c.vagas, lancado_por: gate.user.id,
+        ...(lido.procedencia ? { fonte: c.fonte, coletado_em: c.coletado_em } : {}),
+      });
     }
     let gravadas = 0;
     for (let i = 0; i < linhas.length; i += LOTE) {
@@ -116,6 +130,33 @@ export async function POST(req: Request) {
       gravadas += lote.length;
     }
     return NextResponse.json({ ok: true, gravadas, data, erros: resumirErros(erros) });
+  }
+
+  if (corpo.acao === "cortes_anuais") {
+    const lido = lerCortesAnuais(texto, hojeEmBrasilia());
+    if (lido.faltando.length) return NextResponse.json({ error: `Faltam colunas: ${lido.faltando.join(", ")}.` }, { status: 400 });
+    const { idDe, erro: erroIds } = await idsDasOfertas(supa, [...new Set(lido.cortes.map((c) => c.codigo))]);
+    if (erroIds) return NextResponse.json({ error: erroIds.mensagem }, { status: erroIds.status });
+
+    const erros = [...lido.erros];
+    const linhas = [];
+    for (const c of lido.cortes) {
+      const id = idDe.get(c.codigo);
+      if (!id) { erros.push({ linha: c.linha, motivo: `O curso ${c.codigo} não está cadastrado. Importe os cursos primeiro.` }); continue; }
+      linhas.push({
+        oferta_id: id, ano: c.ano, modalidade: c.modalidade, nota_corte: c.nota_corte, vagas: c.vagas,
+        ...(lido.procedencia ? { fonte: c.fonte, coletado_em: c.coletado_em } : {}),
+      });
+    }
+    let gravadas = 0;
+    for (let i = 0; i < linhas.length; i += LOTE) {
+      const lote = linhas.slice(i, i + LOTE);
+      const { error } = await supa.from("sisu_cortes_anuais").upsert(lote, { onConflict: "oferta_id,modalidade,ano" });
+      if (semTabela(error)) return NextResponse.json({ error: FALTA_MIGRATION }, { status: 503 });
+      if (error) return NextResponse.json({ error: "Não deu para gravar os cortes dos anos anteriores.", gravadas }, { status: 500 });
+      gravadas += lote.length;
+    }
+    return NextResponse.json({ ok: true, gravadas, erros: resumirErros(erros) });
   }
 
   return NextResponse.json({ error: "Ação desconhecida." }, { status: 400 });

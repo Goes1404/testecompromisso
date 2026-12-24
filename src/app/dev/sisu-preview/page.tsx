@@ -11,7 +11,7 @@
 import { notFound, useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { MeuSisuView, formularioVazio, minimosDe, pesosDe, type CorteAtual, type Oferta } from "@/components/sisu/MeuSisuView";
-import { AREAS, melhorEdicao, notaValida, palavrasDaBusca, situacao, type Area, type NotasDoAno, type Notas, type PontoDoCorte } from "@/lib/sisu";
+import { AREAS, melhorEdicao, notaValida, palavrasDaBusca, situacao, type Area, type NotasDoAno, type Notas, type PontoAnual, type PontoDoCorte } from "@/lib/sisu";
 
 const base = { bonus_pct: 0, min_ling: null, min_ch: null, min_cn: null, min_mat: null, min_red: null };
 const OFERTAS: Oferta[] = [
@@ -30,6 +30,14 @@ const HISTORICO: Record<string, CorteAtual[]> = {
   o3: serie("o3", "AC", [759.44, 764.86, 767.27, 767.96, 768.11], 40),
   o4: serie("o4", "AC", [802.09, 801.28, 802.97, 807.14, 807.14], 15),
   o5: serie("o5", "AC", [657, 671.6, 677.94, 682.16, 686.8], 20),
+};
+// Corte final de cada edição (modalidade AC), da coleta de SP. O o5 só tem 2026: mostra o caso "sem série".
+const ANUAIS: Record<string, PontoAnual[]> = {
+  o1: [[2019, 704.97], [2020, 702.05], [2021, 696.02], [2022, 692.95], [2023, 692.46], [2024, 710.77], [2025, 709.9], [2026, 719.22]].map(([ano, nota]) => ({ ano, nota })),
+  o2: [[2019, 767.98], [2020, 765.31], [2021, 772.34], [2022, 776.1], [2023, 785.99], [2024, 797.36], [2025, 791.6], [2026, 799.05]].map(([ano, nota]) => ({ ano, nota })),
+  o3: [[2019, 748.71], [2020, 728.25], [2021, 726.55], [2022, 724.89], [2023, 724.34], [2024, 733.68], [2025, 758.12], [2026, 768.11]].map(([ano, nota]) => ({ ano, nota })),
+  o4: [[2020, 782.4], [2021, 789.4], [2022, 793.87], [2023, 793.51], [2024, 799.58], [2025, 793.37], [2026, 807.14]].map(([ano, nota]) => ({ ano, nota })),
+  o5: [{ ano: 2026, nota: 686.8 }],
 };
 const TODOS = Object.values(HISTORICO).flat();
 const ATUAIS: CorteAtual[] = Object.values(HISTORICO).flatMap((l) => Object.values(
@@ -87,6 +95,8 @@ function Previa() {
     return h;
   }, []);
 
+  const anuais = useMemo(() => Object.fromEntries(Object.entries(ANUAIS).map(([id, l]) => [`${id}|AC`, l])), []);
+
   return (
     <MeuSisuView
       anoAberto={anoAberto} setAnoAberto={setAnoAberto} formAtual={formAtual} mudarNota={mudarNota}
@@ -95,7 +105,7 @@ function Previa() {
       modalidade={modalidade} setModalidade={setModalidade} modalidades={modalidades}
       ordem={ordem} setOrdem={setOrdem} temNotas={salvas.length > 0} semCursos={tela === "sem-cursos"}
       buscando={false} buscou linhas={tela === "sem-cursos" ? [] : linhas} totalDeOfertas={ofertas.length}
-      aberto={aberto} abrirHistorico={(id) => setAberto((a) => (a === id ? null : id))} historico={historico}
+      aberto={aberto} abrirHistorico={(id) => setAberto((a) => (a === id ? null : id))} historico={historico} anuais={anuais}
     />
   );
 }

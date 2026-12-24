@@ -19,6 +19,8 @@
 --      de que edição vieram os pesos — pesos de 2026 numa oferta de 2027 são provisórios).
 --   6. `sisu_coletor` — o interruptor do coletor diário da inscrição (19 a 23/01/2027):
 --      nasce DESLIGADO, e só o servidor mexe nele.
+--   7. `sisu_cortes_anuais` — o corte FINAL de cada edição (2019 em diante) por curso e
+--      modalidade, para a tendência "o corte sobe ou cai?". Leitura para qualquer logado.
 --
 -- Ofertas e cortes: leitura para qualquer logado, escrita só pelo servidor
 -- (service_role ignora RLS). Quem não está logado não lê nada.
@@ -119,6 +121,28 @@ ALTER TABLE public.sisu_ofertas ADD COLUMN IF NOT EXISTS pesos_de_edicao INT
 ALTER TABLE public.sisu_cortes  ADD COLUMN IF NOT EXISTS fonte TEXT;
 ALTER TABLE public.sisu_cortes  ADD COLUMN IF NOT EXISTS coletado_em DATE;
 
+-- ── Corte final de cada edição (tendência) ──────────────────────────────────
+-- Uma linha por curso, modalidade e ano (1º semestre). Dado público, só o servidor grava.
+-- O rótulo da modalidade muda quando a regra das cotas muda (renda "até 1,5 SM" virou "até 1 SM"):
+-- a tendência compara sempre a MESMA modalidade, então série de cota pode ter menos pontos.
+CREATE TABLE IF NOT EXISTS public.sisu_cortes_anuais (
+  oferta_id   UUID NOT NULL REFERENCES public.sisu_ofertas(id) ON DELETE CASCADE,
+  ano         INT  NOT NULL CHECK (ano BETWEEN 2009 AND 2100),
+  modalidade  TEXT NOT NULL,
+  nota_corte  NUMERIC(6,2) NOT NULL CHECK (nota_corte > 0 AND nota_corte <= 1000),
+  vagas       INT CHECK (vagas IS NULL OR vagas >= 0),
+  fonte       TEXT,
+  coletado_em DATE,
+  lancado_em  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (oferta_id, modalidade, ano)
+);
+CREATE INDEX IF NOT EXISTS idx_sisu_cortes_anuais_ano ON public.sisu_cortes_anuais(ano);
+ALTER TABLE public.sisu_cortes_anuais ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS sisu_cortes_anuais_ler ON public.sisu_cortes_anuais;
+CREATE POLICY sisu_cortes_anuais_ler ON public.sisu_cortes_anuais FOR SELECT TO authenticated USING (true);
+REVOKE ALL ON public.sisu_cortes_anuais FROM anon;
+GRANT SELECT ON public.sisu_cortes_anuais TO authenticated;
+
 -- ── Acertos do aluno (estimativa enquanto não há nota oficial) ──────────────
 -- Um nível de informação por linha: 'area' (4 números de 0 a 45), 'dia' (2 de 0 a 90)
 -- ou 'total' (1 de 0 a 180). O CHECK impede misturar: quem diz "por área" tem as quatro
@@ -191,6 +215,7 @@ SELECT 'sisu_ofertas' AS item, to_regclass('public.sisu_ofertas') IS NOT NULL AS
 UNION ALL SELECT 'sisu_cortes', to_regclass('public.sisu_cortes') IS NOT NULL
 UNION ALL SELECT 'sisu_notas_enem', to_regclass('public.sisu_notas_enem') IS NOT NULL
 UNION ALL SELECT 'sisu_acertos_enem', to_regclass('public.sisu_acertos_enem') IS NOT NULL
+UNION ALL SELECT 'sisu_cortes_anuais', to_regclass('public.sisu_cortes_anuais') IS NOT NULL
 UNION ALL SELECT 'sisu_coletor (desligado)', EXISTS (SELECT 1 FROM public.sisu_coletor WHERE id = 1 AND ligado = false)
 UNION ALL SELECT 'sisu_cortes_atuais', to_regclass('public.sisu_cortes_atuais') IS NOT NULL
 UNION ALL SELECT 'colunas de fonte', (SELECT count(*) FROM information_schema.columns
