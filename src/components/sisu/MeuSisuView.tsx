@@ -8,6 +8,14 @@ import {
   type Area, type Faixa, type Minimos, type NotasDoAno, type Pesos, type PontoAnual, type PontoDoCorte,
 } from "@/lib/sisu";
 import { TendenciaDeAnos } from "./TendenciaDeAnos";
+import { fmt, formularioVazio, minimosDe, pesosDe, type CorteAtual, type EstimativaDoCurso, type LinhaDoCurso, type Oferta } from "./comum";
+export { fmt, formularioVazio, minimosDe, pesosDe };
+export type { CorteAtual, EstimativaDoCurso, LinhaDoCurso, Oferta };
+import { AcertosEstimados, type AcertosEstimadosProps } from "./AcertosEstimados";
+import { ComparadorDeCursos } from "./ComparadorDeCursos";
+import { PrazosDoSisu } from "./PrazosDoSisu";
+import { SimuladorDeNota } from "./SimuladorDeNota";
+import type { FaixaDeNota, SituacaoDaEstimativa } from "@/lib/sisu-estimativa";
 import type { MelhorEdicao, Situacao } from "@/lib/sisu";
 
 /**
@@ -15,25 +23,8 @@ import type { MelhorEdicao, Situacao } from "@/lib/sisu";
  * `/dev/sisu-preview` monta a mesma tela com dados de exemplo, sem login.
  */
 
-export interface Oferta {
-  id: string; codigo: string; instituicao: string; sigla: string | null; uf: string | null; municipio: string | null;
-  curso: string; grau: string | null; turno: string | null;
-  peso_ling: number; peso_ch: number; peso_cn: number; peso_mat: number; peso_red: number; bonus_pct: number;
-  min_ling: number | null; min_ch: number | null; min_cn: number | null; min_mat: number | null; min_red: number | null;
-}
-export interface CorteAtual { oferta_id: string; modalidade: string; data: string; nota_corte: number; vagas: number | null }
-export interface LinhaDoCurso { o: Oferta; melhor: MelhorEdicao | null; corte: CorteAtual | null; sit: Situacao | null }
-
 export const UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
 export const LIMITE_DE_RESULTADOS = 30;
-
-export const fmt = (n: number) => n.toFixed(2).replace(".", ",");
-export const pesosDe = (o: Oferta): Pesos => ({ ling: +o.peso_ling, ch: +o.peso_ch, cn: +o.peso_cn, mat: +o.peso_mat, red: +o.peso_red });
-export const minimosDe = (o: Oferta): Minimos => ({
-  ling: o.min_ling === null ? null : +o.min_ling, ch: o.min_ch === null ? null : +o.min_ch, cn: o.min_cn === null ? null : +o.min_cn,
-  mat: o.min_mat === null ? null : +o.min_mat, red: o.min_red === null ? null : +o.min_red,
-});
-export const formularioVazio = (): Record<Area, string> => ({ ling: "", ch: "", cn: "", mat: "", red: "" });
 
 const COR_DA_FAIXA: Record<Faixa, string> = {
   folga: "bg-emerald-100 text-emerald-800",
@@ -41,6 +32,10 @@ const COR_DA_FAIXA: Record<Faixa, string> = {
   quase: "bg-amber-100 text-amber-800",
   longe: "bg-red-100 text-red-800",
   sem_corte: "bg-slate-100 text-slate-600",
+};
+const COR_DA_ESTIMATIVA: Record<Faixa | "depende", string> = { ...COR_DA_FAIXA, depende: "bg-sky-100 text-sky-800" };
+const TITULO_DA_ESTIMATIVA: Record<Faixa | "depende", string> = {
+  folga: "Com folga", dentro: "Dentro, mas apertado", depende: "Depende", quase: "Quase lá", longe: "Longe do corte", sem_corte: "Sem corte ainda",
 };
 const TITULO_DA_FAIXA: Record<Faixa, string> = {
   folga: "Com folga", dentro: "Dentro, mas apertado", quase: "Quase lá", longe: "Longe do corte", sem_corte: "Sem corte ainda",
@@ -58,13 +53,19 @@ export interface MeuSisuViewProps {
   aberto: string | null; abrirHistorico: (ofertaId: string) => void; historico: Record<string, PontoDoCorte[]>;
   /** Corte final de cada edição, por curso e modalidade (mesma chave de `historico`). */
   anuais: Record<string, PontoAnual[]>;
+  /** O painel "Ainda não tenho a nota" (acertos → faixa). */
+  acertos: AcertosEstimadosProps;
+  /** Hoje (AAAA-MM-DD, fuso de Brasília), para o calendário de prazos. */
+  hoje: string;
+  /** Comparador de dois cursos: `ids` dos escolhidos, `linhas` já montadas, e as ações. */
+  comparar: { ids: string[]; alternar: (ofertaId: string) => void; linhas: LinhaDoCurso[]; remover: (ofertaId: string) => void; limpar: () => void };
 }
 
 export function MeuSisuView(p: MeuSisuViewProps) {
   const {
     anoAberto, setAnoAberto, formAtual, mudarNota, salvas, salvando, salvar, limpar, termo, setTermo, uf, setUf,
     modalidade, setModalidade, modalidades, ordem, setOrdem, temNotas, semCursos, buscando, buscou, linhas, totalDeOfertas,
-    aberto, abrirHistorico, historico, anuais,
+    aberto, abrirHistorico, historico, anuais, acertos, hoje, comparar,
   } = p;
   return (
 
@@ -83,6 +84,8 @@ export function MeuSisuView(p: MeuSisuViewProps) {
           estimativa: vale a nota que o SISU mostrar.
         </span>
       </p>
+
+      <PrazosDoSisu hoje={hoje} />
 
       {/* Notas */}
       <section className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
@@ -126,6 +129,8 @@ export function MeuSisuView(p: MeuSisuViewProps) {
         </div>
       </section>
 
+      <AcertosEstimados {...acertos} />
+
       {/* Busca */}
       <section className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
         <h2 className="text-xl md:text-2xl font-black italic text-slate-900">Buscar curso</h2>
@@ -161,7 +166,7 @@ export function MeuSisuView(p: MeuSisuViewProps) {
         {buscou && !buscando && !linhas.length && <p className="text-sm text-slate-600">Nenhum curso encontrado. Tente outra palavra.</p>}
 
         <ul className="space-y-3">
-          {linhas.map(({ o, melhor, corte, sit }) => {
+          {linhas.map(({ o, melhor, corte, sit, estimada }) => {
             const chave = `${o.id}|${modalidade}`;
             const hist = historico[chave];
             const variacao = hist ? variacaoDoCorte(hist) : null;
@@ -205,7 +210,47 @@ export function MeuSisuView(p: MeuSisuViewProps) {
                     )}
                   </div>
                 ) : (
-                  <p className="text-sm text-slate-500">{temNotas ? "Não deu para calcular com os pesos deste curso." : "Salve suas notas para ver a sua nota neste curso."}</p>
+                  estimada ? null : <p className="text-sm text-slate-500">{temNotas ? "Não deu para calcular com os pesos deste curso." : "Salve suas notas, ou digite seus acertos, para ver a sua nota neste curso."}</p>
+                )}
+
+
+                {estimada && (
+                  <div className="space-y-2 rounded-2xl border border-dashed border-sky-300 bg-sky-50/50 p-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`rounded-full px-3 py-1 text-xs font-black ${COR_DA_ESTIMATIVA[estimada.sit.faixa]}`}>{TITULO_DA_ESTIMATIVA[estimada.sit.faixa]}</span>
+                      <span className="text-xs font-black uppercase tracking-widest text-sky-800">Estimada pelos acertos</span>
+                    </div>
+                    <p className="text-sm text-slate-800">
+                      Sua nota deve ficar entre <b>{fmt(estimada.faixa.baixo)}</b> e <b>{fmt(estimada.faixa.alto)}</b> (mais provável: {fmt(estimada.faixa.medio)}).
+                    </p>
+                    {corte && (
+                      <p className="text-sm text-slate-700">
+                        Corte {rotuloDaModalidade(modalidade)}{ehDeEdicaoAnterior(corte.data) ? ` do SISU ${corte.data.slice(0, 4)}` : ""}: <b>{fmt(corte.nota_corte)}</b>.{" "}
+                        {estimada.sit.texto.charAt(0).toUpperCase() + estimada.sit.texto.slice(1)}.
+                      </p>
+                    )}
+                    {estimada.barraCerto.length > 0 && (
+                      <p className="flex items-start gap-2 text-sm font-medium text-red-700">
+                        <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+                        Pelos seus acertos, você provavelmente fica abaixo da nota mínima em {estimada.barraCerto.map((a) => ROTULO_DA_AREA[a]).join(", ")}.
+                      </p>
+                    )}
+                    {estimada.barraPossivel.length > 0 && (
+                      <p className="flex items-start gap-2 text-sm text-amber-800">
+                        <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+                        Atenção à nota mínima em {estimada.barraPossivel.map((a) => ROTULO_DA_AREA[a]).join(", ")}: dependendo de quais questões você acertou, pode ficar abaixo.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+
+                {corte && (melhor || estimada) && (
+                  <SimuladorDeNota
+                    nota={melhor ? melhor.nota : estimada!.faixa.medio} corte={corte.nota_corte}
+                    notas={melhor ? (salvas.find((e) => e.ano === melhor.ano)?.notas ?? null) : null}
+                    pesos={pesosDe(o)} bonusPct={+o.bonus_pct}
+                  />
                 )}
 
                 {corte && (
@@ -227,12 +272,23 @@ export function MeuSisuView(p: MeuSisuViewProps) {
                     )}
                   </div>
                 )}
+                <button
+                  type="button" onClick={() => comparar.alternar(o.id)} aria-pressed={comparar.ids.includes(o.id)}
+                  disabled={!comparar.ids.includes(o.id) && comparar.ids.length >= 2}
+                  className={`w-full sm:w-auto rounded-full border px-4 py-1.5 text-xs font-black transition-colors disabled:opacity-40 ${comparar.ids.includes(o.id) ? "border-orange-500 bg-orange-50 text-orange-800" : "border-slate-300 text-slate-700 hover:bg-slate-100"}`}
+                >
+                  {comparar.ids.includes(o.id) ? "✓ Na comparação" : comparar.ids.length >= 2 ? "Já há 2 cursos na comparação" : "Comparar"}
+                </button>
               </li>
             );
           })}
         </ul>
         {totalDeOfertas === LIMITE_DE_RESULTADOS && <p className="text-xs text-slate-500">Mostrando os primeiros {LIMITE_DE_RESULTADOS}. Refine a busca para ver outros.</p>}
       </section>
+
+      <div id="comparar">
+        <ComparadorDeCursos linhas={comparar.linhas} modalidade={modalidade} anuais={anuais} remover={comparar.remover} limpar={comparar.limpar} />
+      </div>
     </div>
   );
 }

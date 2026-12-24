@@ -16,7 +16,11 @@ descartes = collections.Counter()
 tam = collections.Counter()
 
 with zipfile.ZipFile(caminho) as z:
-    nome = next(n for n in z.namelist() if "resultados" in n.lower() and n.lower().endswith(".csv")) if any("resultados" in n.lower() and n.lower().endswith(".csv") for n in z.namelist()) else next(n for n in z.namelist() if n.lower().endswith(".csv") and "microdados" in n.lower() and "dados/" in n.lower().replace("\\", "/"))
+    csvs = [n for n in z.namelist() if n.lower().endswith(".csv")]
+    base = lambda n: n.replace("\\", "/").split("/")[-1].lower()
+    # O arquivo certo é o dos participantes: RESULTADOS_AAAA.csv (2024+) ou MICRODADOS_ENEM_AAAA.csv (até 2023).
+    # Nunca ITENS_PROVA: ele só descreve as questões, e o nome da PASTA também tem "microdados".
+    nome = next(n for n in csvs if base(n).startswith("resultados")) if any(base(n).startswith("resultados") for n in csvs) else next(n for n in csvs if base(n).startswith("microdados"))
     print("lendo", nome, flush=True)
     with z.open(nome) as bruto:
         f = io.TextIOWrapper(bruto, encoding="latin-1", newline="")

@@ -10,7 +10,8 @@
 import {
   numeroDe, notaValida, notaPonderada, minimosNaoAtendidos, melhorEdicao, situacao, variacaoDoCorte,
   textoDeBusca, palavrasDaBusca, modalidadeNormalizada, lerOfertas, lerCortes, rotuloDaData, ehDeEdicaoAnterior, ehDataISO,
-  hojeEmBrasilia, MODELO_DE_OFERTAS, MODELO_DE_CORTES, lerCortesAnuais, tendenciaDoCorte, MODELO_DE_CORTES_ANUAIS, type Notas, type Pesos, type Minimos,
+  hojeEmBrasilia, MODELO_DE_OFERTAS, MODELO_DE_CORTES, lerCortesAnuais, tendenciaDoCorte, MODELO_DE_CORTES_ANUAIS,
+  caminhosParaOCorte, estadoDoPrazo, textoDoPrazo, PRAZOS_DO_SISU, type Notas, type Pesos, type Minimos,
 } from "../src/lib/sisu";
 
 let falhas = 0;
@@ -185,6 +186,36 @@ eq("edição dos pesos é lida", [ofSp.ofertas[0]?.pesos_de_edicao, ofSp.ofertas
 eq("edição dos pesos no futuro é recusada", ofSp.erros.find((e) => e.linha === 3)?.motivo, 'Edição dos pesos "2031" inválida.');
 eq("edição dos pesos vazia fica null", ofSp.ofertas.find((o) => o.codigo === "ms-3")?.pesos_de_edicao, null);
 eq("cursos sem as colunas continuam valendo", lerOfertas(MODELO_DE_OFERTAS, "2026-12-24").procedencia, false);
+
+/* ─── e se a minha nota fosse diferente? ─── */
+{
+  const notas: Notas = { ling: 600, ch: 600, cn: 600, mat: 600, red: 600 };
+  const pesos: Pesos = { ling: 1, ch: 1, cn: 1, mat: 3, red: 2 }; // soma 8
+  const r = caminhosParaOCorte(notas, pesos, 0, 620);
+  eq("falta = corte − nota do curso", r?.falta, 20);
+  // 20 pontos no curso = 20 × 8 / 3 = 53,33 só em Matemática; 160 só em Linguagens
+  eq("área de peso maior pede menos pontos", r?.caminhos.map((c) => [c.area, c.pontos]), [["mat", 53.33], ["red", 80], ["ling", 160], ["ch", 160], ["cn", 160]]);
+  eq("já acima do corte: nada falta", caminhosParaOCorte(notas, pesos, 0, 590), { falta: 0, caminhos: [] });
+  eq("bônus reduz o que falta pedir de cada área", caminhosParaOCorte(notas, { ...pesos, mat: 1, red: 1, ling: 1, ch: 1, cn: 1 }, 10, 700)?.falta, 40);
+  eq("área que passaria de 1000 fica de fora", caminhosParaOCorte({ ...notas, mat: 990 }, pesos, 0, 650)?.caminhos.some((c) => c.area === "mat"), false);
+  eq("peso zero não vira caminho", caminhosParaOCorte(notas, { ...pesos, ling: 0 }, 0, 620)?.caminhos.some((c) => c.area === "ling"), false);
+  eq("pesos inválidos: sem conta", caminhosParaOCorte(notas, { ling: 0, ch: 0, cn: 0, mat: 0, red: 0 }, 0, 620), null);
+}
+
+/* ─── prazos ─── */
+{
+  const insc = PRAZOS_DO_SISU.find((p) => p.id === "inscricao")!;
+  eq("antes: conta dias por data", estadoDoPrazo(insc, "2027-01-10"), { estado: "futuro", dias: 9 });
+  eq("véspera: amanhã", textoDoPrazo(insc, "2027-01-18"), "Amanhã");
+  eq("primeiro dia: em andamento", estadoDoPrazo(insc, "2027-01-19"), { estado: "agora", dias: 4 });
+  eq("último dia vale o dia inteiro", textoDoPrazo(insc, "2027-01-23"), "Último dia");
+  eq("passou", textoDoPrazo(insc, "2027-01-25"), "Já passou (há 2 dias)");
+  const notasEnem = PRAZOS_DO_SISU.find((p) => p.id === "notas")!;
+  eq("dia único: é hoje", textoDoPrazo(notasEnem, "2027-01-18"), "É hoje");
+  eq("faltando muitos dias", textoDoPrazo(notasEnem, "2026-12-24"), "Faltam 25 dias");
+  eq("virada de mês e de ano", estadoDoPrazo(notasEnem, "2026-12-31").dias, 18);
+  eq("datas em ordem cronológica", PRAZOS_DO_SISU.every((p, i, l) => i === 0 || l[i - 1].inicio <= p.inicio), true);
+}
 
 console.log(falhas === 0 ? "\nTODOS OS TESTES PASSARAM" : `\n${falhas} FALHA(S)`);
 process.exit(falhas === 0 ? 0 : 1);

@@ -163,3 +163,88 @@ export function minimosNaEstimativa(est: EstimativaDeNotas, minimos: Minimos): {
   });
   return { certo, possivel };
 }
+
+/* ─── formulário do aluno ↔ banco ─── */
+
+export type ModoDeAcertos = InfoDeAcertos["nivel"];
+export interface CampoDeAcertos { chave: string; rotulo: string; max: number }
+
+/** Os campos de cada modo, na ordem em que aparecem na tela. */
+export const CAMPOS_DO_MODO: Record<ModoDeAcertos, CampoDeAcertos[]> = {
+  area: [
+    { chave: "ling", rotulo: "Linguagens", max: MAXIMO_POR_AREA },
+    { chave: "ch", rotulo: "Ciências Humanas", max: MAXIMO_POR_AREA },
+    { chave: "cn", rotulo: "Ciências da Natureza", max: MAXIMO_POR_AREA },
+    { chave: "mat", rotulo: "Matemática", max: MAXIMO_POR_AREA },
+  ],
+  dia: [
+    { chave: "d1", rotulo: "1º dia (Linguagens + Humanas)", max: MAXIMO_POR_DIA },
+    { chave: "d2", rotulo: "2º dia (Natureza + Matemática)", max: MAXIMO_POR_DIA },
+  ],
+  total: [{ chave: "total", rotulo: "Total de acertos", max: MAXIMO_TOTAL }],
+};
+
+export const ROTULO_DO_MODO: Record<ModoDeAcertos, string> = { area: "Por área", dia: "Por dia", total: "Só o total" };
+
+/** "34" → 34. Vírgula, ponto, sinal e vazio não valem: acerto é contagem. */
+const contagem = (txt: string | undefined): number | null => (typeof txt === "string" && /^\d{1,3}$/.test(txt.trim()) ? Number(txt.trim()) : null);
+
+/** Lê o formulário do aluno. Devolve os acertos ou a mensagem do que está errado. */
+export function infoDeAcertosDoForm(modo: ModoDeAcertos, campos: Record<string, string>): { info: InfoDeAcertos } | { erro: string } {
+  const v: Record<string, number> = {};
+  for (const c of CAMPOS_DO_MODO[modo]) {
+    const n = contagem(campos[c.chave]);
+    if (n === null) return { erro: `${c.rotulo}: digite o número de acertos (inteiro, de 0 a ${c.max}).` };
+    if (n > c.max) return { erro: `${c.rotulo}: no máximo ${c.max} acertos.` };
+    v[c.chave] = n;
+  }
+  const info: InfoDeAcertos =
+    modo === "area" ? { nivel: "area", ling: v.ling, ch: v.ch, cn: v.cn, mat: v.mat }
+    : modo === "dia" ? { nivel: "dia", d1: v.d1, d2: v.d2 }
+    : { nivel: "total", total: v.total };
+  const erro = validarAcertos(info);
+  return erro ? { erro } : { info };
+}
+
+/** Linha de `sisu_acertos_enem`. O CHECK do banco exige só as colunas do nível preenchidas. */
+export interface LinhaDeAcertos {
+  nivel: ModoDeAcertos;
+  ac_ling: number | null; ac_ch: number | null; ac_cn: number | null; ac_mat: number | null;
+  ac_dia1: number | null; ac_dia2: number | null; ac_total: number | null;
+}
+
+export function linhaDeAcertos(info: InfoDeAcertos): LinhaDeAcertos {
+  const vazio = { ac_ling: null, ac_ch: null, ac_cn: null, ac_mat: null, ac_dia1: null, ac_dia2: null, ac_total: null };
+  if (info.nivel === "area") return { ...vazio, nivel: "area", ac_ling: info.ling, ac_ch: info.ch, ac_cn: info.cn, ac_mat: info.mat };
+  if (info.nivel === "dia") return { ...vazio, nivel: "dia", ac_dia1: info.d1, ac_dia2: info.d2 };
+  return { ...vazio, nivel: "total", ac_total: info.total };
+}
+
+/** O contrário: do que o banco guardou para o formulário (texto). */
+export function formDeAcertos(l: LinhaDeAcertos): { modo: ModoDeAcertos; campos: Record<string, string> } {
+  const s = (n: number | null) => (n === null || n === undefined ? "" : String(n));
+  if (l.nivel === "area") return { modo: "area", campos: { ling: s(l.ac_ling), ch: s(l.ac_ch), cn: s(l.ac_cn), mat: s(l.ac_mat) } };
+  if (l.nivel === "dia") return { modo: "dia", campos: { d1: s(l.ac_dia1), d2: s(l.ac_dia2) } };
+  return { modo: "total", campos: { total: s(l.ac_total) } };
+}
+
+/**
+ * Quanto a estimativa vale, em palavras. O ENEM de cada ano tem a sua escala (a TRI não é a mesma prova),
+ * e a tabela vem de anos anteriores: a faixa já inclui essa folga, mas o aluno precisa saber.
+ */
+export const AVISO_DA_ESTIMATIVA =
+  "Estimativa feita com os resultados reais de candidatos de edições anteriores do ENEM que acertaram o mesmo tanto que você. " +
+  "É uma faixa, não uma nota: a TRI pesa cada questão de um jeito, e a escala muda um pouco de um ano para o outro. " +
+  "Quando a sua nota oficial sair, digite-a acima e ela substitui esta estimativa.";
+
+export interface EstimativaParaCurso { faixa: FaixaDeNota; sit: SituacaoDaEstimativa; barraCerto: Area[]; barraPossivel: Area[] }
+
+/** Tudo o que a tela mostra de um curso quando só há acertos: a faixa, a situação diante do corte e as notas mínimas. */
+export function estimativaParaCurso(
+  est: EstimativaDeNotas, pesos: Pesos, minimos: Minimos, bonusPct: number, redacao: number, corte: number | null | undefined,
+): EstimativaParaCurso | null {
+  const faixa = faixaPonderada(est, pesos, redacao, bonusPct);
+  if (!faixa) return null;
+  const m = minimosNaEstimativa(est, minimos);
+  return { faixa, sit: situacaoDaFaixa(faixa, corte), barraCerto: m.certo, barraPossivel: m.possivel };
+}

@@ -6,7 +6,8 @@
  * a calibração contra os microdados reais do INEP é `scripts/validar-estimativa.py`.
  */
 import {
-  estimarNotas, faixaPonderada, minimosNaEstimativa, situacaoDaFaixa, validarAcertos, Z80, type TabelaDeAcertos,
+  estimarNotas, estimativaParaCurso, faixaPonderada, formDeAcertos, infoDeAcertosDoForm, linhaDeAcertos, minimosNaEstimativa, situacaoDaFaixa, validarAcertos, Z80,
+  type TabelaDeAcertos,
 } from "../src/lib/sisu-estimativa";
 import type { Minimos, Pesos } from "../src/lib/sisu";
 
@@ -94,6 +95,39 @@ eq("barra com certeza quando nem o melhor caso atinge", m.certo, ["ling"]);
 // CH: média 700, dp 40 → pior caso 648,7 < mínimo 650: pode barrar, mas não com certeza
 eq("pode barrar quando o mínimo cai dentro da faixa", m.possivel, ["ch"]);
 eq("mínimo dentro da faixa vira 'possível'", minimosNaEstimativa(est, { ling: 620, ch: null, cn: null, mat: null, red: null }).possivel, ["ling"]);
+
+/* ─── formulário e banco ─── */
+eq("área: lê os quatro campos", infoDeAcertosDoForm("area", { ling: "30", ch: "28", cn: "20", mat: "15" }), { info: { nivel: "area", ling: 30, ch: 28, cn: 20, mat: 15 } });
+eq("dia: lê os dois campos", infoDeAcertosDoForm("dia", { d1: "58", d2: "35" }), { info: { nivel: "dia", d1: 58, d2: 35 } });
+eq("total: lê o campo", infoDeAcertosDoForm("total", { total: " 93 " }), { info: { nivel: "total", total: 93 } });
+eq("campo vazio é recusado com o nome do campo", infoDeAcertosDoForm("area", { ling: "30", ch: "", cn: "20", mat: "15" }), { erro: "Ciências Humanas: digite o número de acertos (inteiro, de 0 a 45)." });
+eq("vírgula e ponto não valem (acerto é contagem)", "erro" in infoDeAcertosDoForm("total", { total: "93,5" }) && "erro" in infoDeAcertosDoForm("total", { total: "93.5" }), true);
+eq("sinal negativo é recusado", "erro" in infoDeAcertosDoForm("total", { total: "-3" }), true);
+eq("acima do máximo da área é recusado", infoDeAcertosDoForm("area", { ling: "46", ch: "1", cn: "1", mat: "1" }), { erro: "Linguagens: no máximo 45 acertos." });
+eq("total acima de 180 é recusado", infoDeAcertosDoForm("total", { total: "181" }), { erro: "Total de acertos: no máximo 180 acertos." });
+eq("texto qualquer é recusado", "erro" in infoDeAcertosDoForm("dia", { d1: "abc", d2: "3" }), true);
+eq("zero acertos vale", infoDeAcertosDoForm("total", { total: "0" }), { info: { nivel: "total", total: 0 } });
+const ordenada = (o: object) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
+eq("linha do banco: só as colunas do nível", ordenada(linhaDeAcertos({ nivel: "dia", d1: 58, d2: 35 })),
+  ordenada({ nivel: "dia", ac_ling: null, ac_ch: null, ac_cn: null, ac_mat: null, ac_dia1: 58, ac_dia2: 35, ac_total: null }));
+eq("linha do banco por área", ordenada(linhaDeAcertos({ nivel: "area", ling: 1, ch: 2, cn: 3, mat: 4 })),
+  ordenada({ nivel: "area", ac_ling: 1, ac_ch: 2, ac_cn: 3, ac_mat: 4, ac_dia1: null, ac_dia2: null, ac_total: null }));
+for (const info of [{ nivel: "area", ling: 30, ch: 28, cn: 20, mat: 15 }, { nivel: "dia", d1: 58, d2: 35 }, { nivel: "total", total: 93 }] as const) {
+  const { modo, campos } = formDeAcertos(linhaDeAcertos(info));
+  eq(`ida e volta do banco (${info.nivel})`, infoDeAcertosDoForm(modo, campos), { info });
+}
+
+/* ─── tudo junto, por curso ─── */
+{
+  const tab: TabelaDeAcertos = { versao: 1, anos: [2024], rhoDia: 0, rhoArea: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
+    area: { ling: [[600, 30]], ch: [[700, 40]], cn: [[500, 20]], mat: [[800, 50]] } as unknown as TabelaDeAcertos["area"], dia: { d1: [], d2: [] }, total: [] };
+  const e = estimarNotas({ nivel: "area", ling: 0, ch: 0, cn: 0, mat: 0 }, tab);
+  const pesos1: Pesos = { ling: 1, ch: 1, cn: 1, mat: 1, red: 1 };
+  const r = e && estimativaParaCurso(e, pesos1, { ling: 700, ch: null, cn: null, mat: null, red: null }, 0, 800, 650);
+  eq("por curso: devolve faixa, situação e mínimos", r && [r.faixa.medio, r.sit.faixa, r.barraCerto, r.barraPossivel], [680, "dentro", ["ling"], []]);
+  eq("por curso: redação inválida não inventa faixa", e && estimativaParaCurso(e, pesos1, { ling: null, ch: null, cn: null, mat: null, red: null }, 0, 1200, 650), null);
+  eq("por curso: pesos todos zero não inventa faixa", e && estimativaParaCurso(e, { ling: 0, ch: 0, cn: 0, mat: 0, red: 0 }, { ling: null, ch: null, cn: null, mat: null, red: null }, 0, 800, 650), null);
+}
 
 console.log(falhas === 0 ? "\nTODOS OS TESTES PASSARAM" : `\n${falhas} FALHA(S)`);
 process.exit(falhas === 0 ? 0 : 1);

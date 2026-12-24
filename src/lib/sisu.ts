@@ -455,3 +455,66 @@ export const MODELO_DE_CORTES =
   "codigo;modalidade;nota_corte;vagas\n12345;AC;812,35;40\n12345;L1;745,10;10\n";
 export const MODELO_DE_CORTES_ANUAIS =
   "codigo;modalidade;ano;nota_corte;vagas\n12345;AC;2025;801,20;40\n12345;AC;2026;812,35;40\n";
+
+/* ─── "e se a minha nota fosse diferente?" ─── */
+
+export interface CaminhoParaOCorte { area: Area; peso: number; pontos: number }
+
+/**
+ * Quanto falta para empatar o corte e o que isso pede de UMA área, mantendo as outras.
+ * Cada ponto a mais numa área sobe a nota do curso em `peso / soma dos pesos × (1 + bônus)`.
+ * Só entram as áreas em que o aumento cabe (a nota não passa de 1000) e o peso não é zero.
+ * Devolve `null` se os pesos não servem.
+ */
+export function caminhosParaOCorte(
+  notas: Notas, pesos: Pesos, bonusPct: number, corte: number,
+): { falta: number; caminhos: CaminhoParaOCorte[] } | null {
+  const atual = notaPonderada(notas, pesos, bonusPct);
+  if (atual === null || !Number.isFinite(corte)) return null;
+  const falta = arredondar(corte - atual);
+  if (falta <= 0) return { falta: 0, caminhos: [] };
+  const soma = AREAS.reduce((s, a) => s + pesos[a], 0);
+  const fator = 1 + (Number.isFinite(bonusPct) && bonusPct > 0 ? bonusPct : 0) / 100;
+  const caminhos: CaminhoParaOCorte[] = [];
+  for (const a of AREAS) {
+    if (pesos[a] <= 0) continue;
+    const pontos = arredondar((falta * soma) / (pesos[a] * fator));
+    if (notas[a] + pontos <= 1000) caminhos.push({ area: a, peso: pesos[a], pontos });
+  }
+  return { falta, caminhos: caminhos.sort((x, y) => x.pontos - y.pontos || y.peso - x.peso) };
+}
+
+/* ─── prazos ─── */
+
+export interface Prazo { id: string; titulo: string; inicio: string; fim: string }
+export type EstadoDoPrazo = "futuro" | "agora" | "passou";
+
+/**
+ * Só datas já divulgadas no cronograma do SISU 2027. O que não foi confirmado não entra:
+ * data inventada num calendário de estudante vira prazo perdido.
+ */
+export const PRAZOS_DO_SISU: Prazo[] = [
+  { id: "notas", titulo: "Divulgação das notas do ENEM 2026", inicio: "2027-01-18", fim: "2027-01-18" },
+  { id: "inscricao", titulo: "Inscrição no SISU 2027", inicio: "2027-01-19", fim: "2027-01-23" },
+  { id: "chamada", titulo: "Resultado da chamada regular", inicio: "2027-01-29", fim: "2027-01-29" },
+];
+
+const diasEntre = (de: string, ate: string) => Math.round((Date.parse(`${ate}T00:00:00Z`) - Date.parse(`${de}T00:00:00Z`)) / 86_400_000);
+
+/** Conta por DATA (fuso da escola), nunca por hora: o prazo "dia 23" vale o dia 23 inteiro. */
+export function estadoDoPrazo(p: Prazo, hoje: string): { estado: EstadoDoPrazo; dias: number } {
+  if (hoje < p.inicio) return { estado: "futuro", dias: diasEntre(hoje, p.inicio) };
+  if (hoje <= p.fim) return { estado: "agora", dias: diasEntre(hoje, p.fim) };
+  return { estado: "passou", dias: diasEntre(p.fim, hoje) };
+}
+
+export function textoDoPrazo(p: Prazo, hoje: string): string {
+  const { estado, dias } = estadoDoPrazo(p, hoje);
+  const dia = (n: number) => (n === 1 ? "1 dia" : `${n} dias`);
+  if (estado === "futuro") return dias === 1 ? "Amanhã" : `Faltam ${dia(dias)}`;
+  if (estado === "agora") {
+    if (p.inicio === p.fim) return "É hoje";
+    return dias === 0 ? "Último dia" : `Em andamento: ${dias === 1 ? "falta 1 dia" : `faltam ${dias} dias`} para terminar`;
+  }
+  return dias === 1 ? "Foi ontem" : `Já passou (há ${dia(dias)})`;
+}

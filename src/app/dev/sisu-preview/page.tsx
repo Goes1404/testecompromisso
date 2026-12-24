@@ -2,16 +2,18 @@
 
 /**
  * Previa do Meu SISU com dados de exemplo, sem login.
- * `/dev/sisu-preview?tela=notas|vazio|sem-cursos`
+ * `/dev/sisu-preview?tela=notas|vazio|sem-cursos|acertos|comparar`
+ * (`?hoje=2027-01-20` simula outro dia no calendário de prazos)
  *
  * Só existe fora de produção. Os cursos, pesos e cortes são de verdade (SISU 2026, coletados
  * para a carga de SP); as notas do aluno são inventadas. Serve para ver a tela no celular
  * (360 px) e no computador antes de publicar.
  */
 import { notFound, useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
-import { MeuSisuView, formularioVazio, minimosDe, pesosDe, type CorteAtual, type Oferta } from "@/components/sisu/MeuSisuView";
-import { AREAS, melhorEdicao, notaValida, palavrasDaBusca, situacao, type Area, type NotasDoAno, type Notas, type PontoAnual, type PontoDoCorte } from "@/lib/sisu";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { MeuSisuView, formularioVazio, minimosDe, pesosDe, type CorteAtual, type LinhaDoCurso, type Oferta } from "@/components/sisu/MeuSisuView";
+import { estimarNotas, estimativaParaCurso, infoDeAcertosDoForm, type ModoDeAcertos, type TabelaDeAcertos } from "@/lib/sisu-estimativa";
+import { AREAS, hojeEmBrasilia, melhorEdicao, notaValida, palavrasDaBusca, situacao, type Area, type NotasDoAno, type Notas, type PontoAnual, type PontoDoCorte } from "@/lib/sisu";
 
 const base = { bonus_pct: 0, min_ling: null, min_ch: null, min_cn: null, min_mat: null, min_red: null };
 const OFERTAS: Oferta[] = [
@@ -48,17 +50,35 @@ const NOTAS_DE_EXEMPLO: NotasDoAno[] = [{ ano: 2025, notas: { ling: 640, ch: 700
 const paraForm = (n: Notas) => Object.fromEntries(AREAS.map((a) => [a, String(n[a]).replace(".", ",")])) as Record<Area, string>;
 
 function Previa() {
-  const tela = useSearchParams().get("tela") ?? "notas";
+  const parametros = useSearchParams();
+  const tela = parametros.get("tela") ?? "notas";
+  const hoje = parametros.get("hoje") ?? hojeEmBrasilia();
   const [anoAberto, setAnoAberto] = useState(2026);
   const [forms, setForms] = useState<Record<number, Record<Area, string>>>(
-    tela === "notas" ? { 2025: paraForm(NOTAS_DE_EXEMPLO[0].notas) } : {},
+    tela === "notas" || tela === "comparar" ? { 2025: paraForm(NOTAS_DE_EXEMPLO[0].notas) } : {},
   );
-  const [salvas, setSalvas] = useState<NotasDoAno[]>(tela === "notas" ? NOTAS_DE_EXEMPLO : []);
+  const [salvas, setSalvas] = useState<NotasDoAno[]>(tela === "notas" || tela === "comparar" ? NOTAS_DE_EXEMPLO : []);
   const [termo, setTermo] = useState(tela === "sem-cursos" ? "" : "");
   const [uf, setUf] = useState("SP");
   const [modalidade, setModalidade] = useState("AC");
   const [ordem, setOrdem] = useState<"nome" | "chance">("nome");
   const [aberto, setAberto] = useState<string | null>(null);
+  const [ids, setIds] = useState<string[]>(tela === "comparar" ? ["o2", "o3"] : []);
+
+  // Acertos → faixa. A tabela é a mesma de `public/enem-estimativa.json`; os acertos do aluno são inventados.
+  const [modo, setModo] = useState<ModoDeAcertos>("area");
+  const [camposDeAcertos, setCamposDeAcertos] = useState<Record<string, string>>(tela === "acertos" ? { ling: "30", ch: "28", cn: "22", mat: "24" } : {});
+  const [redacao, setRedacao] = useState(tela === "acertos" ? "800" : "");
+  const [aplicado, setAplicado] = useState(tela === "acertos");
+  const [tabela, setTabela] = useState<TabelaDeAcertos | null>(null);
+  useEffect(() => { fetch("/enem-estimativa.json").then((r) => r.json()).then(setTabela).catch(() => setTabela(null)); }, []);
+  const leitura = infoDeAcertosDoForm(modo, camposDeAcertos);
+  const redacaoLida = notaValida(redacao);
+  const estimativa = useMemo(() => {
+    if (!aplicado || !tabela || !("info" in leitura) || redacaoLida === null) return null;
+    const est = estimarNotas(leitura.info, tabela);
+    return est ? { est, redacao: redacaoLida } : null;
+  }, [aplicado, tabela, leitura, redacaoLida]);
 
   const formAtual = forms[anoAberto] ?? formularioVazio();
   const mudarNota = (a: Area, v: string) => setForms((f) => ({ ...f, [anoAberto]: { ...(f[anoAberto] ?? formularioVazio()), [a]: v } }));
@@ -83,11 +103,14 @@ function Previa() {
     const lista = ofertas.map((o) => {
       const melhor = melhorEdicao(salvas, pesosDe(o), +o.bonus_pct, minimosDe(o));
       const corte = cortePor.get(o.id) ?? null;
-      return { o, melhor, corte, sit: melhor ? situacao(melhor.nota, corte?.nota_corte ?? null) : null };
+      return {
+        o, melhor, corte, sit: melhor ? situacao(melhor.nota, corte?.nota_corte ?? null) : null,
+        estimada: estimativa ? estimativaParaCurso(estimativa.est, pesosDe(o), minimosDe(o), +o.bonus_pct, estimativa.redacao, corte?.nota_corte ?? null) : null,
+      };
     });
     if (ordem === "chance") lista.sort((a, b) => (b.sit?.diferenca ?? -Infinity) - (a.sit?.diferenca ?? -Infinity));
     return lista;
-  }, [ofertas, modalidade, salvas, ordem]);
+  }, [ofertas, modalidade, salvas, ordem, estimativa]);
 
   const historico = useMemo(() => {
     const h: Record<string, PontoDoCorte[]> = {};
@@ -103,9 +126,21 @@ function Previa() {
       salvas={salvas} salvando={false} salvar={salvar} limpar={limpar}
       termo={termo} setTermo={setTermo} uf={uf} setUf={setUf}
       modalidade={modalidade} setModalidade={setModalidade} modalidades={modalidades}
-      ordem={ordem} setOrdem={setOrdem} temNotas={salvas.length > 0} semCursos={tela === "sem-cursos"}
+      ordem={ordem} setOrdem={setOrdem} temNotas={salvas.length > 0 || estimativa !== null} semCursos={tela === "sem-cursos"}
       buscando={false} buscou linhas={tela === "sem-cursos" ? [] : linhas} totalDeOfertas={ofertas.length}
       aberto={aberto} abrirHistorico={(id) => setAberto((a) => (a === id ? null : id))} historico={historico} anuais={anuais}
+      hoje={hoje}
+      comparar={{
+        ids, linhas: linhas.filter((l) => ids.includes(l.o.id)),
+        alternar: (id) => setIds((l) => (l.includes(id) ? l.filter((x) => x !== id) : l.length < 2 ? [...l, id] : l)),
+        remover: (id) => setIds((l) => l.filter((x) => x !== id)), limpar: () => setIds([]),
+      }}
+      acertos={{
+        ano: 2026, modo, setModo, campos: camposDeAcertos, mudarCampo: (k, v) => setCamposDeAcertos((c) => ({ ...c, [k]: v })),
+        redacao, setRedacao, erro: aplicado && "erro" in leitura ? leitura.erro : null,
+        salvar: () => setAplicado(true), limpar: () => { setAplicado(false); setCamposDeAcertos({}); setRedacao(""); },
+        salvando: false, salvo: aplicado && estimativa !== null, tabela: tabela ? "pronta" : "carregando", temNotaOficial: salvas.some((e) => e.ano === 2026),
+      }}
     />
   );
 }

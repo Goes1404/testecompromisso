@@ -3,11 +3,15 @@ import { supabase } from "@/app/lib/supabase";
 import { useAuth } from "@/lib/AuthProvider";
 import { useToast } from "@/hooks/use-toast";
 import {
-  ANOS_DE_ENEM, AREAS, EDICAO_ATUAL, ROTULO_DA_AREA, melhorEdicao, notaValida, palavrasDaBusca, situacao,
+  ANOS_DE_ENEM, AREAS, EDICAO_ATUAL, ROTULO_DA_AREA, hojeEmBrasilia, melhorEdicao, notaValida, palavrasDaBusca, situacao,
   type Area, type Notas, type NotasDoAno, type PontoAnual, type PontoDoCorte,
 } from "@/lib/sisu";
 import {
-  LIMITE_DE_RESULTADOS, MeuSisuView, formularioVazio, minimosDe, pesosDe, type CorteAtual, type Oferta,
+  CAMPOS_DO_MODO, estimarNotas, estimativaParaCurso, formDeAcertos, infoDeAcertosDoForm, linhaDeAcertos,
+  type LinhaDeAcertos, type ModoDeAcertos, type TabelaDeAcertos,
+} from "@/lib/sisu-estimativa";
+import {
+  LIMITE_DE_RESULTADOS, MeuSisuView, formularioVazio, minimosDe, pesosDe, type CorteAtual, type LinhaDoCurso, type Oferta,
 } from "@/components/sisu/MeuSisuView";
 
 /**
@@ -70,6 +74,76 @@ export default function MeuSisuPage() {
     setForms((f) => ({ ...f, [anoAberto]: formularioVazio() }));
   };
 
+  /* ─── acertos → faixa de nota (enquanto a nota oficial não sai) ─── */
+  const anoDosAcertos = ANOS_DE_ENEM[0];
+  const [modoDeAcertos, setModoDeAcertos] = useState<ModoDeAcertos>("area");
+  const [camposDeAcertos, setCamposDeAcertos] = useState<Record<string, string>>({});
+  const [redacaoEsperada, setRedacaoEsperada] = useState("");
+  const [acertosSalvos, setAcertosSalvos] = useState<{ modo: ModoDeAcertos; campos: Record<string, string>; redacao: number } | null>(null);
+  const [salvandoAcertos, setSalvandoAcertos] = useState(false);
+  const [tabela, setTabela] = useState<TabelaDeAcertos | null>(null);
+  const [tabelaStatus, setTabelaStatus] = useState<"carregando" | "pronta" | "indisponivel">("carregando");
+
+  useEffect(() => {
+    let vivo = true;
+    fetch("/enem-estimativa.json", { cache: "force-cache" })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("status"))))
+      .then((t: TabelaDeAcertos) => { if (vivo) { setTabela(t); setTabelaStatus("pronta"); } })
+      .catch(() => { if (vivo) setTabelaStatus("indisponivel"); });
+    return () => { vivo = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    let vivo = true;
+    supabase.from("sisu_acertos_enem").select("nivel, ac_ling, ac_ch, ac_cn, ac_mat, ac_dia1, ac_dia2, ac_total, redacao").eq("user_id", user.id).eq("ano", anoDosAcertos).maybeSingle().then(({ data, error }) => {
+      if (!vivo || error || !data) return;
+      const { modo, campos } = formDeAcertos(data as LinhaDeAcertos);
+      setModoDeAcertos(modo); setCamposDeAcertos(campos); setRedacaoEsperada(String(data.redacao).replace(".", ","));
+      setAcertosSalvos({ modo, campos, redacao: +data.redacao });
+    });
+    return () => { vivo = false; };
+  }, [user, anoDosAcertos]);
+
+  const algoDigitado = CAMPOS_DO_MODO[modoDeAcertos].some((c) => (camposDeAcertos[c.chave] ?? "").trim() !== "") || redacaoEsperada.trim() !== "";
+  const leitura = useMemo(() => infoDeAcertosDoForm(modoDeAcertos, camposDeAcertos), [modoDeAcertos, camposDeAcertos]);
+  const redacaoLida = notaValida(redacaoEsperada);
+  const erroDeAcertos = !algoDigitado ? null : "erro" in leitura ? leitura.erro : redacaoLida === null ? "Redação: digite uma nota de 0 a 1000 (pode usar vírgula)." : null;
+
+  const salvarAcertos = async () => {
+    if (!user) return;
+    if (!("info" in leitura) || redacaoLida === null) {
+      toast({ title: "Confira os acertos", description: ("erro" in leitura ? leitura.erro : "Redação: digite uma nota de 0 a 1000."), variant: "destructive" });
+      return;
+    }
+    setSalvandoAcertos(true);
+    const { error } = await supabase.from("sisu_acertos_enem").upsert(
+      { user_id: user.id, ano: anoDosAcertos, ...linhaDeAcertos(leitura.info), redacao: redacaoLida, atualizado_em: new Date().toISOString() },
+      { onConflict: "user_id,ano" },
+    );
+    setSalvandoAcertos(false);
+    if (error) { toast({ title: "Não consegui salvar", description: "Tente de novo em instantes.", variant: "destructive" }); return; }
+    setAcertosSalvos({ modo: modoDeAcertos, campos: { ...camposDeAcertos }, redacao: redacaoLida });
+    toast({ title: "Faixa de nota atualizada", description: "É uma estimativa: veja a faixa em cada curso." });
+  };
+
+  const limparAcertos = async () => {
+    if (!user) return;
+    const { error } = await supabase.from("sisu_acertos_enem").delete().eq("user_id", user.id).eq("ano", anoDosAcertos);
+    if (error) { toast({ title: "Não consegui apagar", variant: "destructive" }); return; }
+    setAcertosSalvos(null); setCamposDeAcertos({}); setRedacaoEsperada("");
+  };
+
+  /** A estimativa que vale nos cursos: a que está salva, e só enquanto não há nota oficial desta edição. */
+  const temNotaOficial = salvas.some((e) => e.ano === anoDosAcertos);
+  const estimativa = useMemo(() => {
+    if (!tabela || !acertosSalvos || temNotaOficial) return null;
+    const l = infoDeAcertosDoForm(acertosSalvos.modo, acertosSalvos.campos);
+    if (!("info" in l)) return null;
+    const est = estimarNotas(l.info, tabela);
+    return est ? { est, redacao: acertosSalvos.redacao } : null;
+  }, [tabela, acertosSalvos, temNotaOficial]);
+
   /* ─── busca ─── */
   const [termo, setTermo] = useState("");
   const [uf, setUf] = useState("");
@@ -123,27 +197,33 @@ export default function MeuSisuPage() {
     return [...todas].sort((a, b) => (a === "AC" ? -1 : b === "AC" ? 1 : a.localeCompare(b)));
   }, [cortes]);
 
+  const montarLinha = useCallback((o: Oferta, corte: CorteAtual | null): LinhaDoCurso => {
+    const melhor = melhorEdicao(salvas, pesosDe(o), +o.bonus_pct, minimosDe(o));
+    const sit = melhor ? situacao(melhor.nota, corte?.nota_corte ?? null) : null;
+    const estimada = estimativa
+      ? estimativaParaCurso(estimativa.est, pesosDe(o), minimosDe(o), +o.bonus_pct, estimativa.redacao, corte?.nota_corte ?? null)
+      : null;
+    return { o, melhor, corte, sit, estimada };
+  }, [salvas, estimativa]);
+
   const linhas = useMemo(() => {
     const cortePor = new Map(cortes.filter((c) => c.modalidade === modalidade).map((c) => [c.oferta_id, c]));
-    const lista = ofertas.map((o) => {
-      const melhor = melhorEdicao(salvas, pesosDe(o), +o.bonus_pct, minimosDe(o));
-      const corte = cortePor.get(o.id) ?? null;
-      const sit = melhor ? situacao(melhor.nota, corte?.nota_corte ?? null) : null;
-      return { o, melhor, corte, sit };
-    });
+    const lista = ofertas.map((o) => montarLinha(o, cortePor.get(o.id) ?? null));
     if (ordem === "chance") {
-      lista.sort((a, b) => (b.sit?.diferenca ?? -Infinity) - (a.sit?.diferenca ?? -Infinity));
+      // Folga sobre o corte: a nota oficial quando há, senão o caso mais provável da estimativa.
+      const folga = (l: (typeof lista)[number]) =>
+        l.sit?.diferenca ?? (l.estimada && l.corte ? l.estimada.faixa.medio - l.corte.nota_corte : -Infinity);
+      lista.sort((a, b) => folga(b) - folga(a));
     }
     return lista;
-  }, [ofertas, cortes, modalidade, salvas, ordem]);
+  }, [ofertas, cortes, modalidade, ordem, montarLinha]);
 
   /* ─── histórico do corte (carrega ao abrir) ─── */
   const [aberto, setAberto] = useState<string | null>(null);
   const [historico, setHistorico] = useState<Record<string, PontoDoCorte[]>>({});
   const [anuais, setAnuais] = useState<Record<string, PontoAnual[]>>({});
-  const abrirHistorico = async (ofertaId: string) => {
-    if (aberto === ofertaId) { setAberto(null); return; }
-    setAberto(ofertaId);
+  /** Corte dia a dia (2026) e corte final de cada edição do curso, na modalidade escolhida. Carrega uma vez. */
+  const carregarSerie = async (ofertaId: string) => {
     const chave = `${ofertaId}|${modalidade}`;
     if (historico[chave]) return;
     const { data } = await supabase.from("sisu_cortes").select("data, nota_corte").eq("oferta_id", ofertaId).eq("modalidade", modalidade).order("data", { ascending: true }).limit(60);
@@ -152,8 +232,32 @@ export default function MeuSisuPage() {
     const anos = await supabase.from("sisu_cortes_anuais").select("ano, nota_corte").eq("oferta_id", ofertaId).eq("modalidade", modalidade).order("ano", { ascending: true }).limit(20);
     if (!anos.error) setAnuais((a) => ({ ...a, [chave]: (anos.data ?? []).map((r) => ({ ano: r.ano as number, nota: +r.nota_corte })) }));
   };
+  const abrirHistorico = async (ofertaId: string) => {
+    if (aberto === ofertaId) { setAberto(null); return; }
+    setAberto(ofertaId);
+    await carregarSerie(ofertaId);
+  };
 
-  const temNotas = salvas.length > 0;
+  /* ─── comparador de dois cursos ─── */
+  // Guarda o curso e os cortes dele no momento da escolha: uma busca nova não pode esvaziar a comparação.
+  const [escolhidas, setEscolhidas] = useState<{ o: Oferta; cortes: CorteAtual[] }[]>([]);
+  const alternarComparacao = (ofertaId: string) => {
+    const ja = escolhidas.some((e) => e.o.id === ofertaId);
+    if (ja) { setEscolhidas((l) => l.filter((e) => e.o.id !== ofertaId)); return; }
+    const o = ofertas.find((x) => x.id === ofertaId);
+    if (!o || escolhidas.length >= 2) return;
+    setEscolhidas((l) => [...l, { o, cortes: cortes.filter((c) => c.oferta_id === ofertaId) }]);
+    void carregarSerie(ofertaId);
+    if (escolhidas.length === 1) setTimeout(() => document.getElementById("comparar")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+  };
+
+  const linhasComparadas = useMemo(
+    () => escolhidas.map((e) => montarLinha(e.o, e.cortes.find((c) => c.modalidade === modalidade) ?? null)),
+    [escolhidas, modalidade, montarLinha],
+  );
+
+  const temNotas = salvas.length > 0 || estimativa !== null;
+  const hoje = hojeEmBrasilia();
 
   return (
     <MeuSisuView
@@ -164,6 +268,18 @@ export default function MeuSisuPage() {
       ordem={ordem} setOrdem={setOrdem} temNotas={temNotas} semCursos={semCursos}
       buscando={buscando} buscou={buscou} linhas={linhas} totalDeOfertas={ofertas.length}
       aberto={aberto} abrirHistorico={abrirHistorico} historico={historico} anuais={anuais}
+      hoje={hoje}
+      comparar={{
+        ids: escolhidas.map((e) => e.o.id), alternar: alternarComparacao, linhas: linhasComparadas,
+        remover: (id) => setEscolhidas((l) => l.filter((e) => e.o.id !== id)), limpar: () => setEscolhidas([]),
+      }}
+      acertos={{
+        ano: anoDosAcertos, modo: modoDeAcertos, setModo: setModoDeAcertos,
+        campos: camposDeAcertos, mudarCampo: (chave, v) => setCamposDeAcertos((c) => ({ ...c, [chave]: v })),
+        redacao: redacaoEsperada, setRedacao: setRedacaoEsperada, erro: erroDeAcertos,
+        salvar: salvarAcertos, limpar: limparAcertos, salvando: salvandoAcertos, salvo: acertosSalvos !== null,
+        tabela: tabelaStatus, temNotaOficial,
+      }}
     />
   );
 }
