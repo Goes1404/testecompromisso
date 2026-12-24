@@ -790,6 +790,18 @@ RLS de anônimo/aluno, view, checks). Inscrição do SISU 2027: **19 a 23/01/202
    de 2026: a tela diz "Corte … do SISU 2026 (último processo)" e avisa que o de 2027 entra a partir de
    19/01 (`ehDeEdicaoAnterior()`; datas de outro ano levam o ano em `rotuloDaData(iso, EDICAO_ATUAL)`).
 
+9. **Uma migration só para o SISU** (`20261224120000`): além de cursos, cortes e notas, ela traz
+   `sisu_acertos_enem` (acertos digitados enquanto não há nota oficial: por área, por dia ou só o total;
+   o CHECK impede misturar níveis; **guarda só o que o aluno digitou — a faixa de nota é refeita na tela**),
+   as colunas `fonte`/`coletado_em` (e `pesos_de_edicao` nos cursos: pesos de 2026 numa oferta de 2027 são
+   provisórios) e `sisu_coletor`, o interruptor do coletor diário (**nasce desligado**, só `service_role`).
+   Vale também onde a primeira versão já foi aplicada. Testada em PGlite (banco novo, upgrade, repetida, RLS).
+10. **Nota estimada por acertos** (`src/lib/sisu-estimativa.ts`): sempre **faixa de 80%** de candidatos reais
+   com os mesmos acertos (microdados públicos do INEP), já na nota ponderada do curso. "Com folga" só se a faixa
+   inteira passa o corte; corte dentro da faixa = "depende". Com só o total, nenhuma nota por área é inventada.
+   A redação não sai de acertos. Estimativa nunca é gravada como nota oficial; a oficial a substitui.
+   Prova: `scripts/test-sisu-estimativa.ts` (conta); a calibração contra os microdados é validada à parte.
+
 Prova: `npx tsx scripts/test-sisu.ts` (dentro de `npm test`).
 
 ### 📅 Data da aula e aula no ar
