@@ -278,7 +278,7 @@ export default function MeuSisuPage() {
         campos: camposDeAcertos, mudarCampo: (chave, v) => setCamposDeAcertos((c) => ({ ...c, [chave]: v })),
         redacao: redacaoEsperada, setRedacao: setRedacaoEsperada, erro: erroDeAcertos,
         salvar: salvarAcertos, limpar: limparAcertos, salvando: salvandoAcertos, salvo: acertosSalvos !== null,
-        tabela: tabelaStatus, temNotaOficial,
+        tabela: tabelaStatus, temNotaOficial, semDados: acertosSalvos !== null && tabela !== null && !temNotaOficial && estimativa === null,
       }}
     />
   );

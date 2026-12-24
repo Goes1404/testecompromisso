@@ -129,5 +129,31 @@ for (const info of [{ nivel: "area", ling: 30, ch: 28, cn: 20, mat: 15 }, { nive
   eq("por curso: pesos todos zero não inventa faixa", e && estimativaParaCurso(e, { ling: 0, ch: 0, cn: 0, mat: 0, red: 0 }, { ling: null, ch: null, cn: null, mat: null, red: null }, 0, 800, 650), null);
 }
 
+/* ─── escala do ano ─── */
+{
+  const cov0 = [[100, 0, 0, 0], [0, 100, 0, 0], [0, 0, 100, 0], [0, 0, 0, 100]]; // dp 10 por área
+  const pesos1: Pesos = { ling: 1, ch: 1, cn: 1, mat: 1, red: 0 };
+  // dois anos: um 20 pontos acima (todas as áreas), outro 30 abaixo
+  const est = { media: [700, 700, 700, 700], cov: cov0, escala: [[20, 20, 20, 20], [-30, -30, -30, -30]] };
+  const f = faixaPonderada(est, pesos1, 0, 0)!;
+  // sigma da média de 4 áreas independentes de dp 10 = 5 → ±6,41
+  perto("faixa típica não muda com a escala", f.baixo, 700 - 6.41, 0.02);
+  perto("extremo baixo = pior ano já visto", f.extremoBaixo, 700 - 6.41 - 30, 0.02);
+  perto("extremo alto = melhor ano já visto", f.extremoAlto, 700 + 6.41 + 20, 0.02);
+  eq("sem escala na tabela não há extremos", faixaPonderada({ ...est, escala: undefined }, pesos1, 0, 0)?.extremoBaixo, undefined);
+  eq("escala malformada é ignorada", faixaPonderada({ ...est, escala: [[1, 2]] }, pesos1, 0, 0)?.extremoBaixo, undefined);
+  const semMat = faixaPonderada({ ...est, escala: [[0, 0, 0, -40]] }, { ...pesos1, mat: 0 }, 0, 0)!;
+  eq("área de peso zero não desloca a nota do curso", semMat.extremoBaixo, semMat.baixo);
+  // folga só se passar também no pior ano de escala
+  eq("folga exige passar no pior ano de escala", situacaoDaFaixa(f, 650).faixa, "dentro");
+  eq("sem escala, o mesmo caso seria folga", situacaoDaFaixa({ baixo: f.baixo, medio: f.medio, alto: f.alto }, 650).faixa, "folga");
+  eq("folga quando passa até no pior ano", situacaoDaFaixa(f, 600).faixa, "folga");
+  eq("longe exige ficar longe até no melhor ano", situacaoDaFaixa(f, 760).faixa, "longe");
+  eq("quase se o melhor ano alcança o corte menos a margem", situacaoDaFaixa(f, 745).faixa, "quase");
+  eq("o bônus multiplica também os extremos", faixaPonderada(est, pesos1, 0, 10)?.extremoBaixo, Math.round(f.extremoBaixo! * 1.1 * 100) / 100);
+  // redação conta no peso mas não desloca: offset = 4 × 10 / 5 = 8; sigma = 20 / 5 = 4 → ±5,13
+  perto("a redação não desloca a nota do curso", faixaPonderada({ ...est, escala: [[10, 10, 10, 10]] }, { ...pesos1, red: 1 }, 700, 0)?.extremoAlto, 700 + 5.13 + 8, 0.02);
+}
+
 console.log(falhas === 0 ? "\nTODOS OS TESTES PASSARAM" : `\n${falhas} FALHA(S)`);
 process.exit(falhas === 0 ? 0 : 1);

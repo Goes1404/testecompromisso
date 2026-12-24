@@ -802,7 +802,29 @@ RLS de anônimo/aluno, view, checks). Inscrição do SISU 2027: **19 a 23/01/202
    A redação não sai de acertos. Estimativa nunca é gravada como nota oficial; a oficial a substitui.
    Prova: `scripts/test-sisu-estimativa.ts` (conta); a calibração contra os microdados é validada à parte.
 
-Prova: `npx tsx scripts/test-sisu.ts` (dentro de `npm test`).
+11. **Cortes dos anos anteriores e tendência** (`sisu_cortes_anuais`, mesma migration): o corte FINAL de cada edição
+   (2019 em diante, 1º semestre) por curso e modalidade; a tela mostra as últimas 5 edições **da mesma modalidade** em
+   barras (`TendenciaDeAnos`) e uma frase ("o corte subiu 13,00 pontos entre 2022 e 2025"; menos de 5 pontos = estável).
+   A modalidade de cota muda de rótulo quando a regra muda (renda "até 1,5 SM" virou "até 1 SM"), então a série de
+   cota pode ter menos pontos: nunca se junta rótulos diferentes. Importação: terceiro cartão em `/dashboard/admin/sisu`
+   (`acao: "cortes_anuais"`; `lerCortesAnuais`). Planilhas passam de 6.000 linhas: dividir em partes.
+12. **Procedência**: planilhas aceitam as colunas opcionais `fonte` e `coletado_em` (e `pesos_de_edicao` nos cursos);
+   a rota só grava essas colunas quando a planilha as traz — a importação antiga continua valendo. Pesos de uma edição
+   anterior à atual são **provisórios** (a tela deve dizer "pesos de 2026, confirmar no edital").
+13. **Faixa de nota por acertos** (`src/lib/sisu-estimativa.ts`, tabela `public/enem-estimativa.json`, painel
+   `AcertosEstimados`): o aluno digita os acertos (por área, por dia ou total) + a redação que espera; a tela mostra uma
+   FAIXA por curso em duas camadas (típica de 80% e "se a escala do ano mudar"). "Com folga" exige passar no pior ano de
+   escala; corte dentro da faixa = "depende". A nota oficial da mesma edição substitui a estimativa. Guarda só o que o
+   aluno digitou (`sisu_acertos_enem`); a faixa é refeita na tela e **nunca é gravada como nota**. A tabela vem de
+   ENEM 2022–2025 (11,2 milhões de candidatos) e a validação, com números e limites (2022 e exatas em 2025 escapam),
+   está em `scripts/enem-estimativa/RESULTADOS.md`. Refazer a tabela quando sair um ano novo do INEP.
+14. **Mais telas** (24/12): "E se minha nota fosse diferente?" (`SimuladorDeNota`: controle deslizante e quanto subir em
+   UMA área — só com nota oficial, nunca sobre estimativa), comparador de 2 cursos (`ComparadorDeCursos`: só dados que a
+   plataforma tem, **sem salário nem "empregabilidade"**) e `PrazosDoSisu` (só datas do cronograma divulgado, contadas por
+   data no fuso de Brasília). Ideias vieram do repositório `testepri`; a "chance %" de lá foi descartada de propósito
+   (não tinha base). Prévia: `/dev/sisu-preview?tela=notas|vazio|sem-cursos|acertos|comparar` (`&hoje=AAAA-MM-DD`).
+
+Prova: `npx tsx scripts/test-sisu.ts` e `npx tsx scripts/test-sisu-estimativa.ts` (dentro de `npm test`).
 
 ### 📅 Data da aula e aula no ar
 

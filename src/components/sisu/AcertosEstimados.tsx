@@ -16,6 +16,8 @@ export interface AcertosEstimadosProps {
   tabela: "carregando" | "pronta" | "indisponivel";
   /** O aluno já digitou a nota oficial desta edição: a estimativa deixa de valer. */
   temNotaOficial: boolean;
+  /** Há acertos salvos, mas a tabela não tem candidatos suficientes com esse número de acertos. */
+  semDados: boolean;
 }
 
 const MODOS: ModoDeAcertos[] = ["area", "dia", "total"];
@@ -30,7 +32,7 @@ const DICA_DO_MODO: Record<ModoDeAcertos, string> = {
  * Só desenho: a página lê a tabela, faz a conta e grava. A saída é sempre uma FAIXA.
  */
 export function AcertosEstimados(p: AcertosEstimadosProps) {
-  const { ano, modo, setModo, campos, mudarCampo, redacao, setRedacao, erro, salvar, limpar, salvando, salvo, tabela, temNotaOficial } = p;
+  const { ano, modo, setModo, campos, mudarCampo, redacao, setRedacao, erro, salvar, limpar, salvando, salvo, tabela, temNotaOficial, semDados } = p;
   return (
     <section className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
       <h2 className="text-xl md:text-2xl font-black italic text-slate-900 flex items-center gap-2">
@@ -73,6 +75,11 @@ export function AcertosEstimados(p: AcertosEstimadosProps) {
       </div>
 
       {erro && <p className="text-sm font-medium text-red-700">{erro}</p>}
+      {semDados && !temNotaOficial && (
+        <p className="rounded-2xl bg-amber-50 p-3 text-sm font-medium text-amber-900">
+          Não há candidatos suficientes com esse número de acertos para estimar uma faixa com segurança. Confira os números ou use a nota oficial quando sair.
+        </p>
+      )}
       {tabela === "carregando" && <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Carregando a tabela de acertos…</p>}
       {tabela === "indisponivel" && <p className="text-sm font-medium text-amber-800">Não consegui carregar a tabela de acertos agora. Tente de novo em instantes.</p>}
 

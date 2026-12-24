@@ -48,9 +48,15 @@ export interface TabelaDeAcertos {
   rhoArea: number[][];
   /** Correlação dos resíduos entre os dois dias (vale para os 4 pares cruzados). */
   rhoDia: number;
+  /**
+   * Quanto a nota de cada ANO ficou acima/abaixo da média dos anos para o mesmo nº de acertos, por área
+   * (linha = um ano, colunas = ling, ch, cn, mat). É o tamanho do "ano de escala diferente" já visto:
+   * Natureza foi de −22 a +35 pontos. Ausente em tabelas antigas (a faixa fica só com a parte típica).
+   */
+  escala?: number[][];
 }
 
-export interface EstimativaDeNotas { media: number[]; cov: number[][] }
+export interface EstimativaDeNotas { media: number[]; cov: number[][]; escala?: number[][] }
 
 const inteiroEntre = (n: unknown, max: number) => typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= max;
 
@@ -84,7 +90,7 @@ export function estimarNotas(info: InfoDeAcertos, t: TabelaDeAcertos): Estimativ
       media.push(c[0]); dp.push(c[1]);
     }
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) cov[i][j] = i === j ? dp[i] ** 2 : (t.rhoArea[i]?.[j] ?? 0) * dp[i] * dp[j];
-    return { media, cov };
+    return { media, cov, escala: t.escala };
   }
 
   if (info.nivel === "dia") {
@@ -95,17 +101,21 @@ export function estimarNotas(info: InfoDeAcertos, t: TabelaDeAcertos): Estimativ
     cov[0][0] = c1[2]; cov[0][1] = cov[1][0] = c1[3]; cov[1][1] = c1[4];
     cov[2][2] = c2[2]; cov[2][3] = cov[3][2] = c2[3]; cov[3][3] = c2[4];
     for (const i of [0, 1]) for (const j of [2, 3]) cov[i][j] = cov[j][i] = t.rhoDia * Math.sqrt(cov[i][i] * cov[j][j]);
-    return { media, cov };
+    return { media, cov, escala: t.escala };
   }
 
   const c = t.total[info.total];
   if (!c) return null;
   const pares: Array<[number, number]> = [[0, 0], [0, 1], [0, 2], [0, 3], [1, 1], [1, 2], [1, 3], [2, 2], [2, 3], [3, 3]];
   pares.forEach(([i, j], k) => { cov[i][j] = cov[j][i] = c[4 + k]; });
-  return { media: c.slice(0, 4), cov };
+  return { media: c.slice(0, 4), cov, escala: t.escala };
 }
 
-export interface FaixaDeNota { baixo: number; medio: number; alto: number }
+export interface FaixaDeNota {
+  baixo: number; medio: number; alto: number;
+  /** A faixa deslocada pelo pior e pelo melhor "ano de escala" já visto (ausente se a tabela não tem `escala`). */
+  extremoBaixo?: number; extremoAlto?: number;
+}
 
 const limitar = (n: number) => Math.min(1000, Math.max(0, n));
 const arredondar = (n: number) => Math.round(n * 100) / 100;
@@ -123,11 +133,19 @@ export function faixaPonderada(est: EstimativaDeNotas, pesos: Pesos, redacao: nu
   for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) variancia += w[i] * w[j] * est.cov[i][j];
   const sigma = Math.sqrt(Math.max(0, variancia)) / soma;
   const fator = 1 + (Number.isFinite(bonusPct) && bonusPct > 0 ? bonusPct : 0) / 100;
-  return {
+  const faixa: FaixaDeNota = {
     baixo: arredondar(limitar((mu - Z80 * sigma) * fator)),
     medio: arredondar(limitar(mu * fator)),
     alto: arredondar(limitar((mu + Z80 * sigma) * fator)),
   };
+  // Deslocamento de escala de cada ano já visto, na nota ponderada do curso (a redação não desloca).
+  const anos = est.escala?.filter((l) => l.length === 4 && l.every(Number.isFinite));
+  if (anos && anos.length) {
+    const desloc = anos.map((l) => l.reduce((acc, d, i) => acc + w[i] * d, 0) / soma);
+    faixa.extremoBaixo = arredondar(limitar((mu - Z80 * sigma + Math.min(0, ...desloc)) * fator));
+    faixa.extremoAlto = arredondar(limitar((mu + Z80 * sigma + Math.max(0, ...desloc)) * fator));
+  }
+  return faixa;
 }
 
 export type FaixaDaEstimativa = Faixa | "depende";
@@ -143,11 +161,14 @@ export function situacaoDaFaixa(f: FaixaDeNota, corte: number | null | undefined
   if (corte === null || corte === undefined || !Number.isFinite(corte)) {
     return { faixa: "sem_corte", texto: "Ainda sem nota de corte para esta modalidade" };
   }
-  if (f.baixo >= corte + MARGEM_DE_FOLGA) return { faixa: "folga", texto: `mesmo no pior caso da estimativa, ${pts(f.baixo - corte)} acima do corte` };
-  if (f.baixo >= corte) return { faixa: "dentro", texto: `acima do corte mesmo no pior caso (${pts(f.baixo - corte)}), mas com pouca folga` };
+  // Sem `escala` na tabela, os extremos são a própria faixa e a regra é a de antes.
+  const pior = f.extremoBaixo ?? f.baixo;
+  const melhor = f.extremoAlto ?? f.alto;
+  if (pior >= corte + MARGEM_DE_FOLGA) return { faixa: "folga", texto: `mesmo no pior caso da estimativa e com a escala do ano mais baixa já vista, ${pts(pior - corte)} acima do corte` };
+  if (f.baixo >= corte) return { faixa: "dentro", texto: `acima do corte no pior caso da estimativa (${pts(f.baixo - corte)}), mas com pouca folga se a escala do ano for mais baixa` };
   if (f.alto >= corte) return { faixa: "depende", texto: `o corte cai dentro da sua faixa: depende de quais questões você acertou` };
-  if (f.alto >= corte - MARGEM_DE_QUASE) return { faixa: "quase", texto: `mesmo no melhor caso, ${pts(corte - f.alto)} abaixo do corte` };
-  return { faixa: "longe", texto: `mesmo no melhor caso, ${pts(corte - f.alto)} abaixo do corte` };
+  if (melhor >= corte - MARGEM_DE_QUASE) return { faixa: "quase", texto: `mesmo no melhor caso da estimativa, ${pts(corte - f.alto)} abaixo do corte` };
+  return { faixa: "longe", texto: `mesmo no melhor caso, ${pts(corte - melhor)} abaixo do corte` };
 }
 
 /** Áreas que barram com certeza (média + 1,28 dp abaixo do mínimo) e as que podem barrar. */
@@ -233,8 +254,9 @@ export function formDeAcertos(l: LinhaDeAcertos): { modo: ModoDeAcertos; campos:
  * e a tabela vem de anos anteriores: a faixa já inclui essa folga, mas o aluno precisa saber.
  */
 export const AVISO_DA_ESTIMATIVA =
-  "Estimativa feita com os resultados reais de candidatos de edições anteriores do ENEM que acertaram o mesmo tanto que você. " +
-  "É uma faixa, não uma nota: a TRI pesa cada questão de um jeito, e a escala muda um pouco de um ano para o outro. " +
+  "Estimativa feita com os resultados reais de candidatos do ENEM de 2022 a 2025 que acertaram o mesmo tanto que você. " +
+  "É uma faixa, não uma nota: a TRI pesa cada questão de um jeito, e a escala muda de um ano para o outro " +
+  "(Natureza e Matemática já variaram mais de 20 pontos para o mesmo número de acertos). " +
   "Quando a sua nota oficial sair, digite-a acima e ela substitui esta estimativa.";
 
 export interface EstimativaParaCurso { faixa: FaixaDeNota; sit: SituacaoDaEstimativa; barraCerto: Area[]; barraPossivel: Area[] }

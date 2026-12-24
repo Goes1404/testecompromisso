@@ -139,7 +139,7 @@ function Previa() {
         ano: 2026, modo, setModo, campos: camposDeAcertos, mudarCampo: (k, v) => setCamposDeAcertos((c) => ({ ...c, [k]: v })),
         redacao, setRedacao, erro: aplicado && "erro" in leitura ? leitura.erro : null,
         salvar: () => setAplicado(true), limpar: () => { setAplicado(false); setCamposDeAcertos({}); setRedacao(""); },
-        salvando: false, salvo: aplicado && estimativa !== null, tabela: tabela ? "pronta" : "carregando", temNotaOficial: salvas.some((e) => e.ano === 2026),
+        salvando: false, salvo: aplicado && estimativa !== null, tabela: tabela ? "pronta" : "carregando", temNotaOficial: salvas.some((e) => e.ano === 2026), semDados: aplicado && tabela !== null && "info" in leitura && estimativa === null,
       }}
     />
   );

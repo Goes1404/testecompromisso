@@ -223,6 +223,11 @@ export function MeuSisuView(p: MeuSisuViewProps) {
                     <p className="text-sm text-slate-800">
                       Sua nota deve ficar entre <b>{fmt(estimada.faixa.baixo)}</b> e <b>{fmt(estimada.faixa.alto)}</b> (mais provável: {fmt(estimada.faixa.medio)}).
                     </p>
+                    {estimada.faixa.extremoBaixo !== undefined && estimada.faixa.extremoAlto !== undefined && (
+                      <p className="text-xs text-slate-600">
+                        Se a escala do ENEM deste ano for diferente da dos anteriores, de <b>{fmt(estimada.faixa.extremoBaixo)}</b> a <b>{fmt(estimada.faixa.extremoAlto)}</b>.
+                      </p>
+                    )}
                     {corte && (
                       <p className="text-sm text-slate-700">
                         Corte {rotuloDaModalidade(modalidade)}{ehDeEdicaoAnterior(corte.data) ? ` do SISU ${corte.data.slice(0, 4)}` : ""}: <b>{fmt(corte.nota_corte)}</b>.{" "}
