@@ -21,6 +21,9 @@ export function escondeFlutuantesNoCelular(pathname: string | null | undefined):
     // Criar/redefinir senha pelo link: o robô cobria os requisitos da senha e
     // ficava ao lado do botão de gravar, em 360px.
     p.startsWith("/reset-password") ||
+    // Meu SISU: a tela é de digitar notas e acertos. Sem isto o robô e o botão de
+    // feedback caíam sobre a borda do cartão de datas e o rodapé dele, em 360px.
+    p.startsWith("/dashboard/student/sisu") ||
     // Conferência rápida da matrícula: o robô cobria o "Confirmar · Sala".
     p.startsWith("/dashboard/secretary/matriculas/conferencia") ||
     (p.includes("/student/provas/") && p !== "/dashboard/student/provas")

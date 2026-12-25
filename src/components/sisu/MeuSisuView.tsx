@@ -72,16 +72,16 @@ export function MeuSisuView(p: MeuSisuViewProps) {
   } = p;
   return (
 
-    <div className="max-w-3xl mx-auto px-4 py-6 md:py-10 space-y-6">
+    <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 md:py-10">
       <header className="space-y-2">
-        <h1 className="text-3xl md:text-4xl font-black italic text-slate-900 flex items-center gap-3">
-          <GraduationCap className="h-8 w-8 text-orange-500 shrink-0" /> Meu SISU {EDICAO_ATUAL}
+        <h1 className="flex items-center gap-3 text-3xl font-black italic text-slate-900 md:text-4xl">
+          <GraduationCap className="h-8 w-8 shrink-0 text-orange-500" aria-hidden /> Meu SISU {EDICAO_ATUAL}
         </h1>
         <p className="text-sm text-slate-600">Digite suas notas do ENEM, ache o curso e veja onde você está em relação à nota de corte.</p>
       </header>
 
-      <p className="flex items-start gap-2 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">
-        <Info className="h-4 w-4 mt-0.5 shrink-0" />
+      <p className="flex gap-2 rounded-r-2xl border-l-4 border-amber-400 bg-amber-50 py-3 pl-4 pr-3 text-sm text-amber-950">
+        <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
         <span>
           A nota de corte parcial muda a cada dia até o fim da inscrição (19 a 23/01) e não garante vaga. A conta aqui é uma
           estimativa: vale a nota que o SISU mostrar.
@@ -100,7 +100,7 @@ export function MeuSisuView(p: MeuSisuViewProps) {
             return (
               <button
                 key={ano} type="button" role="tab" aria-selected={anoAberto === ano} onClick={() => setAnoAberto(ano)}
-                className={`flex-1 rounded-2xl px-3 py-2 text-sm font-black transition-colors ${anoAberto === ano ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}
+                className={`min-h-11 flex-1 rounded-2xl px-3 py-2 text-sm font-black transition-colors ${anoAberto === ano ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}
               >
                 {ano}{tem ? " ✓" : ""}
               </button>
@@ -111,7 +111,7 @@ export function MeuSisuView(p: MeuSisuViewProps) {
           {AREAS.map((a) => (
             <label key={a} className="block text-sm font-medium text-slate-700">
               {ROTULO_DA_AREA[a]}
-              <Input inputMode="decimal" placeholder="0 a 1000" value={formAtual[a]} onChange={(e) => mudarNota(a, e.target.value)} className="mt-1" />
+              <Input inputMode="decimal" placeholder="0 a 1000" value={formAtual[a]} onChange={(e) => mudarNota(a, e.target.value)} className="mt-1 h-11" />
             </label>
           ))}
         </div>
@@ -121,11 +121,11 @@ export function MeuSisuView(p: MeuSisuViewProps) {
           </p>
         )}
         <div className="flex flex-col sm:flex-row gap-2">
-          <Button type="button" onClick={salvar} disabled={salvando} className="w-full sm:w-auto">
+          <Button type="button" onClick={salvar} disabled={salvando} className="h-11 w-full sm:w-auto">
             {salvando ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />} Salvar {anoAberto}
           </Button>
           {salvas.some((e) => e.ano === anoAberto) && (
-            <Button type="button" variant="outline" onClick={limpar} className="w-full sm:w-auto">
+            <Button type="button" variant="outline" onClick={limpar} className="h-11 w-full sm:w-auto">
               <Trash2 className="h-4 w-4 mr-2" /> Apagar {anoAberto}
             </Button>
           )}
@@ -137,15 +137,15 @@ export function MeuSisuView(p: MeuSisuViewProps) {
       {/* Busca */}
       <section className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
         <h2 className="text-xl md:text-2xl font-black italic text-slate-900">Buscar curso</h2>
-        <Link href={hrefInteresses} className="flex items-center gap-2 rounded-2xl bg-orange-50 p-3 text-sm font-bold text-orange-900 hover:bg-orange-100">
+        <Link href={hrefInteresses} className="flex min-h-11 items-center gap-2 rounded-2xl bg-orange-50 p-3 text-sm font-bold text-orange-900 hover:bg-orange-100">
           <Compass className="h-4 w-4 shrink-0" /> Não sabe qual curso procurar? Descubra do que você gosta
         </Link>
         <div className="flex flex-col sm:flex-row gap-2">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <Input value={termo} onChange={(e) => setTermo(e.target.value)} placeholder="Curso ou universidade (ex.: medicina usp)" className="pl-9" />
+            <Input value={termo} onChange={(e) => setTermo(e.target.value)} placeholder="Curso ou universidade (ex.: medicina usp)" className="h-11 pl-9" />
           </div>
-          <select value={uf} onChange={(e) => setUf(e.target.value)} aria-label="Estado" className="h-10 rounded-md border border-input bg-background px-3 text-sm">
+          <select value={uf} onChange={(e) => setUf(e.target.value)} aria-label="Estado" className="h-11 rounded-md border border-input bg-background px-3 text-sm">
             <option value="">Todos os estados</option>
             {UFS.map((u) => <option key={u} value={u}>{u}</option>)}
           </select>
@@ -153,13 +153,13 @@ export function MeuSisuView(p: MeuSisuViewProps) {
         <div className="flex flex-col sm:flex-row gap-3 sm:gap-2 text-sm">
           <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 text-slate-700 min-w-0">
             Minha modalidade
-            <select value={modalidade} onChange={(e) => setModalidade(e.target.value)} className="h-9 w-full min-w-0 sm:max-w-xs rounded-md border border-input bg-background px-2 text-sm">
+            <select value={modalidade} onChange={(e) => setModalidade(e.target.value)} className="h-11 w-full min-w-0 sm:max-w-xs rounded-md border border-input bg-background px-2 text-sm">
               {modalidades.map((m) => <option key={m} value={m}>{rotuloDaModalidade(m)}</option>)}
             </select>
           </label>
           <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 text-slate-700 sm:ml-auto min-w-0">
             Ordenar por
-            <select value={ordem} onChange={(e) => setOrdem(e.target.value as "nome" | "chance")} className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm">
+            <select value={ordem} onChange={(e) => setOrdem(e.target.value as "nome" | "chance")} className="h-11 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm">
               <option value="nome">Nome do curso</option>
               <option value="chance" disabled={!temNotas}>Minha folga sobre o corte</option>
             </select>
@@ -168,7 +168,7 @@ export function MeuSisuView(p: MeuSisuViewProps) {
 
         {!temNotas && <p className="text-sm text-slate-600">Salve ao menos uma edição do ENEM acima para ver a sua nota em cada curso.</p>}
         {semCursos && <p className="rounded-2xl bg-slate-50 p-4 text-sm text-slate-700">Os cursos do SISU ainda não foram cadastrados pela secretaria. Volte em breve.</p>}
-        {buscando && <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Buscando…</p>}
+        {buscando && <p role="status" className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Buscando…</p>}
         {buscou && !buscando && !linhas.length && <p className="text-sm text-slate-600">Nenhum curso encontrado. Tente outra palavra.</p>}
 
         <ul className="space-y-3">
@@ -287,7 +287,7 @@ export function MeuSisuView(p: MeuSisuViewProps) {
                 <button
                   type="button" onClick={() => comparar.alternar(o.id)} aria-pressed={comparar.ids.includes(o.id)}
                   disabled={!comparar.ids.includes(o.id) && comparar.ids.length >= 2}
-                  className={`w-full sm:w-auto rounded-full border px-4 py-1.5 text-xs font-black transition-colors disabled:opacity-40 ${comparar.ids.includes(o.id) ? "border-orange-500 bg-orange-50 text-orange-800" : "border-slate-300 text-slate-700 hover:bg-slate-100"}`}
+                  className={`min-h-11 w-full sm:w-auto rounded-full border px-4 py-2 text-xs font-black transition-colors disabled:opacity-40 ${comparar.ids.includes(o.id) ? "border-orange-500 bg-orange-50 text-orange-800" : "border-slate-300 text-slate-700 hover:bg-slate-100"}`}
                 >
                   {comparar.ids.includes(o.id) ? "✓ Na comparação" : comparar.ids.length >= 2 ? "Já há 2 cursos na comparação" : "Comparar"}
                 </button>
