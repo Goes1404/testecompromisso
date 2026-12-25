@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, GraduationCap, Loader2, Upload } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, Download, FileSpreadsheet, GraduationCap, Loader2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,10 +14,9 @@ import {
 } from "@/lib/sisu";
 
 /**
- * SISU: a secretaria cola a planilha dos cursos (uma vez) e a das notas de corte
- * (todo dia da inscrição). O SISU não tem API e bloqueia leitura automática,
- * então a importação é manual — mas a tela confere a planilha antes de gravar,
- * com as mesmas funções que o servidor usa.
+ * SISU: a secretaria escolhe as planilhas (cursos, notas do dia, cortes anuais) e a tela
+ * confere cada uma com as mesmas funções que o servidor usa antes de gravar.
+ * O SISU não tem API, então a entrada é sempre manual.
  */
 
 type Status = { edicao: number; ofertas: number; ultimaData: string | null; cortesNaUltimaData: number };
@@ -76,16 +75,16 @@ function CartaoDeImportacao({
   return (
     <section className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
       <div>
-        <h2 className="text-xl md:text-2xl font-black italic text-slate-900">{titulo}</h2>
+        <h2 className="text-xl font-black italic text-slate-900">{titulo}</h2>
         <p className="text-sm text-slate-600 mt-1">{descricao}</p>
       </div>
       {extra}
       <div className="flex flex-col sm:flex-row gap-2">
-        <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => baixarModelo(nomeDoModelo, modelo)}>
-          <Download className="h-4 w-4 mr-2" /> Baixar modelo
+        <Button type="button" variant="outline" className="h-11 w-full sm:w-auto" onClick={() => baixarModelo(nomeDoModelo, modelo)}>
+          <Download className="h-4 w-4 mr-2" aria-hidden /> Baixar modelo
         </Button>
-        <label className="inline-flex items-center justify-center gap-2 rounded-md border border-input bg-background px-4 py-2 text-sm font-medium cursor-pointer hover:bg-accent w-full sm:w-auto">
-          <Upload className="h-4 w-4" /> Abrir arquivo CSV
+        <label className="inline-flex h-11 items-center justify-center gap-2 rounded-md border border-input bg-background px-4 text-sm font-medium cursor-pointer hover:bg-accent focus-within:ring-2 focus-within:ring-orange-400 w-full sm:w-auto">
+          <Upload className="h-4 w-4" aria-hidden /> Abrir arquivo CSV
           <input type="file" accept=".csv,.txt,text/csv,text/plain" className="sr-only" onChange={(e) => { void lerArquivo(e.target.files?.[0]); e.target.value = ""; }} />
         </label>
       </div>
@@ -93,20 +92,21 @@ function CartaoDeImportacao({
         value={texto}
         onChange={(e) => { setTexto(e.target.value); setResposta(null); }}
         placeholder="Cole aqui a planilha (com a linha de títulos). Pode copiar direto do Excel."
+        aria-label={`Conteúdo da planilha: ${titulo}`}
         className="min-h-[160px] font-mono text-xs"
         spellCheck={false}
       />
 
       {conferido && (
-        <div className="rounded-2xl bg-slate-50 p-4 space-y-2 text-sm">
+        <div className="rounded-2xl bg-slate-50 p-4 space-y-2 text-sm" aria-live="polite">
           {conferido.faltando.length > 0 ? (
             <p className="flex items-start gap-2 text-red-700 font-medium">
-              <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" /> Faltam colunas: {conferido.faltando.join(", ")}.
+              <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" aria-hidden /> Faltam colunas: {conferido.faltando.join(", ")}.
             </p>
           ) : (
             <>
               <p className="flex items-center gap-2 font-bold text-emerald-700">
-                <CheckCircle2 className="h-4 w-4" /> {conferido.validas} linhas prontas para gravar
+                <CheckCircle2 className="h-4 w-4" aria-hidden /> {conferido.validas} linhas prontas para gravar
               </p>
               {conferido.erros.length > 0 && (
                 <div className="text-amber-800">
@@ -124,16 +124,16 @@ function CartaoDeImportacao({
 
       <Button
         type="button"
-        className="w-full sm:w-auto"
+        className="h-11 w-full sm:w-auto"
         disabled={enviando || !conferido || conferido.faltando.length > 0 || conferido.validas === 0}
         onClick={gravar}
       >
-        {enviando ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <FileSpreadsheet className="h-4 w-4 mr-2" />}
+        {enviando ? <Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden /> : <FileSpreadsheet className="h-4 w-4 mr-2" aria-hidden />}
         {rotuloDoBotao}
       </Button>
 
       {resposta?.ok && (
-        <div className="rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-900 space-y-1">
+        <div className="rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-900 space-y-1" aria-live="polite">
           <p className="font-bold">Pronto: {resposta.gravadas} linhas gravadas.</p>
           {resposta.erros && resposta.erros.total > 0 && (
             <>
@@ -145,7 +145,7 @@ function CartaoDeImportacao({
           )}
         </div>
       )}
-      {resposta && !resposta.ok && <p className="text-sm font-medium text-red-700">{resposta.error}</p>}
+      {resposta && !resposta.ok && <p className="text-sm font-medium text-red-700" role="alert">{resposta.error}</p>}
     </section>
   );
 }
@@ -166,9 +166,30 @@ type ItemDoLote = {
   resposta?: Resposta;
 };
 
+type Tom = "ok" | "erro" | "atencao" | "neutro";
+const COR_DO_TOM: Record<Tom, string> = {
+  ok: "text-emerald-700",
+  erro: "text-red-700",
+  atencao: "text-amber-800",
+  neutro: "text-slate-600",
+};
+
+/** Uma palavra por arquivo: o que a secretaria precisa decidir a seguir. */
+function situacaoDoItem(i: ItemDoLote): { rotulo: string; tom: Tom } {
+  if (i.estado === "enviando") return { rotulo: "Enviando", tom: "neutro" };
+  if (i.estado === "gravado") return { rotulo: "Gravado", tom: "ok" };
+  if (i.estado === "falhou") return { rotulo: "Não gravou", tom: "erro" };
+  if (!i.tipo) return { rotulo: "Não reconhecido", tom: "erro" };
+  if (!i.previa) return { rotulo: "Lendo", tom: "neutro" };
+  if (i.previa.faltando.length > 0) return { rotulo: "Faltam colunas", tom: "erro" };
+  if (i.previa.validas === 0) return { rotulo: "Sem linhas válidas", tom: "erro" };
+  if (i.previa.erros.length > 0) return { rotulo: "Pronto, com linhas ignoradas", tom: "atencao" };
+  return { rotulo: "Pronto", tom: "ok" };
+}
+
 /**
  * Vários arquivos de uma vez: o tipo de cada um sai do cabeçalho, a conferência é a mesma
- * dos cartões abaixo e o envio é um arquivo por vez, na ordem certa (cursos → cortes do dia →
+ * dos cartões e o envio é um arquivo por vez, na ordem certa (cursos → cortes do dia →
  * cortes anuais), porque os cortes se ligam aos cursos pelo código.
  */
 function EnvioEmLote({
@@ -180,7 +201,8 @@ function EnvioEmLote({
 }) {
   const { toast } = useToast();
   const [itens, setItens] = useState<ItemDoLote[]>([]);
-  const [enviando, setEnviando] = useState(false);
+  const [progresso, setProgresso] = useState<{ feitos: number; total: number } | null>(null);
+  const enviando = progresso !== null;
 
   const adicionar = async (lista: FileList | null) => {
     if (!lista?.length) return;
@@ -203,14 +225,18 @@ function EnvioEmLote({
 
   const podeEnviar = (i: ItemDoLote) =>
     i.estado !== "gravado" && !!i.tipo && !!i.previa && i.previa.faltando.length === 0 && i.previa.validas > 0;
-  const aEnviar = itens.filter(podeEnviar);
+  const prontos = itens.filter(podeEnviar);
+  const comProblema = itens.filter((i) => i.estado !== "gravado" && !podeEnviar(i));
+  const linhasProntas = prontos.reduce((soma, i) => soma + (i.previa?.validas ?? 0), 0);
   const mudar = (id: string, parte: Partial<ItemDoLote>) => setItens((atual) => atual.map((i) => (i.id === id ? { ...i, ...parte } : i)));
 
   const enviarTodos = async () => {
-    setEnviando(true);
-    let gravadas = 0;
+    const fila = prontos;
     let falhas = 0;
-    for (const item of aEnviar) {
+    let gravadas = 0;
+    setProgresso({ feitos: 0, total: fila.length });
+    for (const [n, item] of fila.entries()) {
+      setProgresso({ feitos: n, total: fila.length });
       mudar(item.id, { estado: "enviando", resposta: undefined });
       try {
         const r = await enviar(item.tipo as TipoDePlanilha, item.texto);
@@ -221,76 +247,102 @@ function EnvioEmLote({
         mudar(item.id, { estado: "falhou", resposta: { ok: false, error: "Sem conexão. Confira a internet e tente de novo." } });
       }
     }
-    setEnviando(false);
-    if (falhas === 0) toast({ title: `${gravadas.toLocaleString("pt-BR")} linhas gravadas`, description: `${aEnviar.length} arquivo(s) enviados.` });
+    setProgresso(null);
+    if (falhas === 0) toast({ title: `${gravadas.toLocaleString("pt-BR")} linhas gravadas`, description: `${fila.length} arquivo(s) enviados.` });
     else toast({ title: `${falhas} arquivo(s) não gravaram`, description: "Veja o motivo em cada arquivo e tente de novo.", variant: "destructive" });
   };
 
+  const motivoDoBotao = itens.length === 0
+    ? "Escolha os arquivos para liberar o envio."
+    : prontos.length === 0
+      ? "Nenhum arquivo está pronto. Veja o motivo em cada um."
+      : null;
+
   return (
-    <section className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
-      <div>
-        <h2 className="text-xl md:text-2xl font-black italic text-slate-900">Enviar vários arquivos de uma vez</h2>
-        <p className="text-sm text-slate-600 mt-1">
-          Escolha todos os CSVs juntos. A tela reconhece o que é cada um pelo cabeçalho e envia na ordem certa: cursos,
-          depois as notas de corte do dia, depois os cortes dos anos anteriores. Quem já foi gravado não é enviado de novo.
-          {" "}Linhas sem coluna de data usam a data do cartão 2 ({rotuloDaData(data)}).
+    <section aria-labelledby="titulo-do-lote" className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-5">
+      <div className="space-y-1">
+        <h2 id="titulo-do-lote" className="text-xl md:text-2xl font-black italic text-slate-900">Enviar os arquivos de uma vez</h2>
+        <p className="text-sm text-slate-600">
+          Escolha todos os CSVs. A tela reconhece cada um pelo cabeçalho e envia nesta ordem: cursos, notas do dia e
+          cortes dos anos anteriores. Quem já foi gravado não é enviado de novo. Linhas sem data usam {rotuloDaData(data)}.
         </p>
       </div>
-      <div className="flex flex-col sm:flex-row gap-2">
-        <label className="inline-flex items-center justify-center gap-2 rounded-md border border-input bg-background px-4 py-2 text-sm font-medium cursor-pointer hover:bg-accent w-full sm:w-auto">
-          <Upload className="h-4 w-4" /> Escolher arquivos CSV
-          <input
-            type="file" multiple accept=".csv,.txt,text/csv,text/plain" className="sr-only" disabled={enviando}
-            onChange={(e) => { const l = e.target.files; void adicionar(l).then(() => { e.target.value = ""; }); }}
-          />
-        </label>
-        {itens.length > 0 && (
-          <Button type="button" variant="ghost" className="w-full sm:w-auto" disabled={enviando} onClick={() => setItens([])}>Limpar lista</Button>
-        )}
-      </div>
 
-      {itens.length > 0 && (
-        <ul className="space-y-2">
-          {itens.map((i) => (
-            <li key={i.id} className="rounded-2xl bg-slate-50 p-4 text-sm space-y-1">
-              <p className="font-bold text-slate-900 break-all">{i.nome}</p>
-              {!i.tipo && (
-                <p className="flex items-start gap-2 text-red-700 font-medium">
-                  <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" /> Não reconheci esta planilha: o cabeçalho precisa ter as colunas do modelo.
-                </p>
-              )}
-              {i.tipo && i.previa && (
-                <>
-                  <p className="text-slate-600">{ROTULO_DO_TIPO[i.tipo]}</p>
-                  {i.previa.faltando.length > 0 ? (
-                    <p className="flex items-start gap-2 text-red-700 font-medium">
-                      <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" /> Faltam colunas: {i.previa.faltando.join(", ")}.
-                    </p>
-                  ) : (
-                    <p className="flex items-center gap-2 font-bold text-emerald-700">
-                      <CheckCircle2 className="h-4 w-4" /> {i.previa.validas.toLocaleString("pt-BR")} linhas prontas
-                      {i.previa.erros.length > 0 && <span className="font-medium text-amber-800">· {i.previa.erros.length} serão ignoradas</span>}
+      {itens.length === 0 ? (
+        <label className="flex min-h-[9rem] cursor-pointer flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-slate-300 px-6 py-8 text-center transition-colors hover:border-orange-400 hover:bg-orange-50/50 focus-within:ring-2 focus-within:ring-orange-400">
+          <Upload className="h-6 w-6 text-orange-500" aria-hidden />
+          <span className="font-bold text-slate-900">Toque para escolher os CSVs</span>
+          <span className="text-sm text-slate-500">Pode marcar todos de uma vez</span>
+          <input type="file" multiple accept=".csv,.txt,text/csv,text/plain" className="sr-only" onChange={(e) => { const l = e.target.files; void adicionar(l).then(() => { e.target.value = ""; }); }} />
+        </label>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50 p-4" aria-live="polite">
+            <p className="text-sm text-slate-700">
+              <span className="font-bold text-slate-900">{itens.length} arquivo{itens.length > 1 ? "s" : ""}</span>
+              {" · "}{linhasProntas.toLocaleString("pt-BR")} linhas prontas
+              {comProblema.length > 0 && <span className="font-medium text-red-700"> · {comProblema.length} com problema</span>}
+            </p>
+            <div className="flex gap-2">
+              <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-input bg-background px-3 text-sm font-medium hover:bg-accent focus-within:ring-2 focus-within:ring-orange-400">
+                <Upload className="h-4 w-4" aria-hidden /> Adicionar
+                <input type="file" multiple accept=".csv,.txt,text/csv,text/plain" className="sr-only" disabled={enviando} onChange={(e) => { const l = e.target.files; void adicionar(l).then(() => { e.target.value = ""; }); }} />
+              </label>
+              <Button type="button" variant="ghost" size="sm" className="h-9" disabled={enviando} onClick={() => setItens([])}>Limpar</Button>
+            </div>
+          </div>
+
+          <ol className="divide-y divide-slate-100">
+            {itens.map((i) => {
+              const s = situacaoDoItem(i);
+              return (
+                <li key={i.id} className="space-y-1 py-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="min-w-0 break-all font-bold text-slate-900">{i.nome}</p>
+                    <p className={`shrink-0 text-xs font-bold ${COR_DO_TOM[s.tom]}`}>{s.rotulo}</p>
+                  </div>
+                  {i.tipo && (
+                    <p className="text-sm text-slate-500">
+                      {ORDEM_DE_ENVIO[i.tipo] + 1}º envio · {ROTULO_DO_TIPO[i.tipo]}
                     </p>
                   )}
-                  {i.previa.erros.length > 0 && (
-                    <ul className="list-disc pl-5 text-amber-800">
-                      {i.previa.erros.slice(0, 3).map((e) => <li key={`${e.linha}-${e.motivo}`}>Linha {e.linha}: {e.motivo}</li>)}
+                  {!i.tipo && (
+                    <p className="text-sm text-red-700">O cabeçalho precisa ter as colunas do modelo.</p>
+                  )}
+                  {i.tipo && i.previa?.faltando.length ? (
+                    <p className="text-sm text-red-700">Faltam colunas: {i.previa.faltando.join(", ")}.</p>
+                  ) : null}
+                  {i.tipo && i.previa && i.previa.faltando.length === 0 && i.previa.erros.length > 0 && (
+                    <ul className="list-disc pl-5 text-sm text-amber-800">
+                      <li>{i.previa.erros.length} linha{i.previa.erros.length > 1 ? "s" : ""} serão ignoradas, por exemplo: linha {i.previa.erros[0].linha}, {i.previa.erros[0].motivo}</li>
                     </ul>
                   )}
-                </>
-              )}
-              {i.estado === "enviando" && <p className="flex items-center gap-2 font-medium text-slate-700"><Loader2 className="h-4 w-4 animate-spin" /> Enviando…</p>}
-              {i.estado === "gravado" && <p className="font-bold text-emerald-700">Gravado: {(i.resposta?.gravadas ?? 0).toLocaleString("pt-BR")} linhas.</p>}
-              {i.estado === "falhou" && <p className="font-medium text-red-700">Não gravou: {i.resposta?.error ?? "tente de novo."}</p>}
-            </li>
-          ))}
-        </ul>
+                  {i.estado === "gravado" && (
+                    <p className="text-sm font-medium text-emerald-700">{(i.resposta?.gravadas ?? 0).toLocaleString("pt-BR")} linhas gravadas.</p>
+                  )}
+                  {i.estado === "falhou" && (
+                    <p className="text-sm font-medium text-red-700" role="alert">{i.resposta?.error ?? "Tente de novo."}</p>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </>
       )}
 
-      <Button type="button" className="w-full sm:w-auto" disabled={enviando || aEnviar.length === 0} onClick={enviarTodos}>
-        {enviando ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <FileSpreadsheet className="h-4 w-4 mr-2" />}
-        {aEnviar.length > 0 ? `Gravar ${aEnviar.length} arquivo${aEnviar.length > 1 ? "s" : ""}` : "Gravar arquivos"}
-      </Button>
+      <div className="space-y-2">
+        <Button type="button" className="h-11 w-full sm:w-auto" disabled={enviando || prontos.length === 0} onClick={enviarTodos}>
+          {enviando
+            ? <Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden />
+            : <FileSpreadsheet className="h-4 w-4 mr-2" aria-hidden />}
+          {enviando && progresso
+            ? `Gravando ${progresso.feitos + 1} de ${progresso.total}…`
+            : prontos.length > 0
+              ? `Gravar ${prontos.length} arquivo${prontos.length > 1 ? "s" : ""} em ordem`
+              : "Gravar arquivos"}
+        </Button>
+        {motivoDoBotao && <p className="text-sm text-slate-500">{motivoDoBotao}</p>}
+      </div>
     </section>
   );
 }
@@ -351,74 +403,84 @@ export default function SisuAdminPage() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6 md:py-10 space-y-6">
+    <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 md:py-10">
       <header className="space-y-2">
-        <h1 className="text-3xl md:text-4xl font-black italic text-slate-900 flex items-center gap-3">
-          <GraduationCap className="h-8 w-8 text-orange-500 shrink-0" /> SISU {EDICAO_ATUAL}
+        <h1 className="flex items-center gap-3 text-3xl font-black italic text-slate-900 md:text-4xl">
+          <GraduationCap className="h-8 w-8 shrink-0 text-orange-500" aria-hidden /> SISU {EDICAO_ATUAL}
         </h1>
         <p className="text-sm text-slate-600">
-          O SISU não tem API, então as notas de corte entram por planilha. Cadastre os cursos uma vez e cole as notas
-          de corte todo dia da inscrição (19 a 23/01).
+          O SISU não tem API, então as notas de corte entram por planilha. Os cursos entram uma vez; as notas do dia,
+          de 19 a 23/01.
         </p>
       </header>
 
       {semMigration && (
-        <p className="rounded-2xl bg-amber-50 p-4 text-sm font-medium text-amber-900">
+        <p className="rounded-2xl bg-amber-50 p-4 text-sm font-medium text-amber-900" role="alert">
           Falta aplicar a atualização do banco do SISU. Avise o suporte antes de importar.
         </p>
       )}
 
       {status && (
-        <div className="grid grid-cols-2 gap-3">
-          <div className="bg-white shadow-xl rounded-[2rem] p-5">
-            <p className="text-xs font-black uppercase tracking-widest text-slate-500">Cursos cadastrados</p>
-            <p className="text-3xl font-black italic text-slate-900 mt-1">{status.ofertas.toLocaleString("pt-BR")}</p>
+        <dl className="grid grid-cols-2 gap-4 rounded-[2.5rem] bg-white p-6 shadow-2xl">
+          <div className="space-y-1">
+            <dt className="text-sm text-slate-500">Cursos cadastrados</dt>
+            <dd className="text-2xl font-black italic text-slate-900 md:text-3xl">{status.ofertas.toLocaleString("pt-BR")}</dd>
           </div>
-          <div className="bg-white shadow-xl rounded-[2rem] p-5">
-            <p className="text-xs font-black uppercase tracking-widest text-slate-500">Último corte</p>
-            <p className="text-3xl font-black italic text-slate-900 mt-1">{status.ultimaData ? rotuloDaData(status.ultimaData) : "—"}</p>
-            {status.ultimaData && <p className="text-xs text-slate-500">{status.cortesNaUltimaData.toLocaleString("pt-BR")} notas</p>}
+          <div className="space-y-1">
+            <dt className="text-sm text-slate-500">Último corte</dt>
+            <dd className="text-2xl font-black italic text-slate-900 md:text-3xl">{status.ultimaData ? rotuloDaData(status.ultimaData) : "—"}</dd>
+            {status.ultimaData && (
+              <p className="text-xs text-slate-500">{status.cortesNaUltimaData.toLocaleString("pt-BR")} notas nesse dia</p>
+            )}
           </div>
-        </div>
+        </dl>
       )}
 
       <EnvioEmLote data={data} previaPorTipo={previaPorTipo} enviar={enviarPorTipo} />
 
-      <CartaoDeImportacao
-        titulo="1. Cursos e pesos"
-        descricao="Uma vez só (e de novo se algum peso mudar). Quem já existe é atualizado pelo código do curso."
-        nomeDoModelo="sisu-cursos-modelo.csv"
-        modelo={MODELO_DE_OFERTAS}
-        previa={previaDeCursos}
-        enviar={(texto) => enviar({ acao: "ofertas", texto })}
-        rotuloDoBotao="Gravar cursos"
-      />
+      <details className="group">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-2 py-3 text-sm font-bold text-slate-700 hover:bg-white focus-visible:ring-2 focus-visible:ring-orange-400 [&::-webkit-details-marker]:hidden">
+          Enviar um tipo por vez (uso avançado)
+          <ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        <div className="mt-4 space-y-6">
+          <CartaoDeImportacao
+            titulo="Cursos e pesos"
+            descricao="Uma vez só (e de novo se algum peso mudar). Quem já existe é atualizado pelo código do curso."
+            nomeDoModelo="sisu-cursos-modelo.csv"
+            modelo={MODELO_DE_OFERTAS}
+            previa={previaDeCursos}
+            enviar={(texto) => enviar({ acao: "ofertas", texto })}
+            rotuloDoBotao="Gravar cursos"
+          />
 
-      <CartaoDeImportacao
-        titulo="2. Notas de corte do dia"
-        descricao="Todo dia da inscrição. A mesma data gravada de novo corrige o dia; datas diferentes formam o histórico que o aluno vê."
-        nomeDoModelo="sisu-cortes-modelo.csv"
-        modelo={MODELO_DE_CORTES}
-        extra={
-          <label className="block text-sm font-medium text-slate-700">
-            Data destas notas
-            <Input type="date" value={data} onChange={(e) => setData(e.target.value)} className="mt-1 max-w-[12rem]" />
-          </label>
-        }
-        previa={previaDeCortes}
-        enviar={(texto) => enviar({ acao: "cortes", texto, data })}
-        rotuloDoBotao="Gravar notas de corte"
-      />
+          <CartaoDeImportacao
+            titulo="Notas de corte do dia"
+            descricao="Todo dia da inscrição. A mesma data gravada de novo corrige o dia; datas diferentes formam o histórico que o aluno vê."
+            nomeDoModelo="sisu-cortes-modelo.csv"
+            modelo={MODELO_DE_CORTES}
+            extra={
+              <label className="block text-sm font-medium text-slate-700">
+                Data destas notas
+                <Input type="date" value={data} onChange={(e) => setData(e.target.value)} className="mt-1 h-11 max-w-[12rem]" />
+              </label>
+            }
+            previa={previaDeCortes}
+            enviar={(texto) => enviar({ acao: "cortes", texto, data })}
+            rotuloDoBotao="Gravar notas de corte"
+          />
 
-      <CartaoDeImportacao
-        titulo="3. Cortes dos anos anteriores"
-        descricao="O corte final de cada edição (2019 em diante), para o aluno ver se o corte do curso sobe ou cai. Uma vez só; depois dos cursos. Cada modalidade é comparada só com ela mesma. Planilhas com mais de 6.000 linhas precisam ser enviadas em partes."
-        nomeDoModelo="sisu-cortes-anuais-modelo.csv"
-        modelo={MODELO_DE_CORTES_ANUAIS}
-        previa={previaDeAnuais}
-        enviar={(texto) => enviar({ acao: "cortes_anuais", texto })}
-        rotuloDoBotao="Gravar cortes dos anos anteriores"
-      />
+          <CartaoDeImportacao
+            titulo="Cortes dos anos anteriores"
+            descricao="O corte final de cada edição (2019 em diante), para o aluno ver se o corte do curso sobe ou cai. Uma vez só; depois dos cursos. Cada modalidade é comparada só com ela mesma. Planilhas com mais de 6.000 linhas precisam ser enviadas em partes."
+            nomeDoModelo="sisu-cortes-anuais-modelo.csv"
+            modelo={MODELO_DE_CORTES_ANUAIS}
+            previa={previaDeAnuais}
+            enviar={(texto) => enviar({ acao: "cortes_anuais", texto })}
+            rotuloDoBotao="Gravar cortes dos anos anteriores"
+          />
+        </div>
+      </details>
     </div>
   );
 }
