@@ -16,6 +16,7 @@ import Link from "next/link";
 import { ComparadorDeCursos } from "./ComparadorDeCursos";
 import { PrazosDoSisu } from "./PrazosDoSisu";
 import { SimuladorDeNota } from "./SimuladorDeNota";
+import { SeloDaFaixa } from "./SeloDaFaixa";
 import type { FaixaDeNota, SituacaoDaEstimativa } from "@/lib/sisu-estimativa";
 import type { MelhorEdicao, Situacao } from "@/lib/sisu";
 
@@ -27,14 +28,6 @@ import type { MelhorEdicao, Situacao } from "@/lib/sisu";
 export const UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
 export const LIMITE_DE_RESULTADOS = 30;
 
-const COR_DA_FAIXA: Record<Faixa, string> = {
-  folga: "bg-emerald-100 text-emerald-800",
-  dentro: "bg-lime-100 text-lime-800",
-  quase: "bg-amber-100 text-amber-800",
-  longe: "bg-red-100 text-red-800",
-  sem_corte: "bg-slate-100 text-slate-600",
-};
-const COR_DA_ESTIMATIVA: Record<Faixa | "depende", string> = { ...COR_DA_FAIXA, depende: "bg-sky-100 text-sky-800" };
 const TITULO_DA_ESTIMATIVA: Record<Faixa | "depende", string> = {
   folga: "Com folga", dentro: "Dentro, mas apertado", depende: "Depende", quase: "Quase lá", longe: "Longe do corte", sem_corte: "Sem corte ainda",
 };
@@ -169,7 +162,7 @@ export function MeuSisuView(p: MeuSisuViewProps) {
         {!temNotas && <p className="text-sm text-slate-600">Salve ao menos uma edição do ENEM acima para ver a sua nota em cada curso.</p>}
         {semCursos && <p className="rounded-2xl bg-slate-50 p-4 text-sm text-slate-700">Os cursos do SISU ainda não foram cadastrados pela secretaria. Volte em breve.</p>}
         {buscando && <p role="status" className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Buscando…</p>}
-        {buscou && !buscando && !linhas.length && <p className="text-sm text-slate-600">Nenhum curso encontrado. Tente outra palavra.</p>}
+        {buscou && !buscando && !linhas.length && <p className="text-sm text-slate-700">Nenhum curso encontrado. Tente outra palavra, o nome da cidade ou da universidade. Por enquanto a lista tem só cursos de São Paulo; os outros estados ainda não entraram.</p>}
 
         <ul className="space-y-3">
           {linhas.map(({ o, melhor, corte, sit, estimada }) => {
@@ -197,7 +190,7 @@ export function MeuSisuView(p: MeuSisuViewProps) {
                 {melhor && sit ? (
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className={`rounded-full px-3 py-1 text-xs font-black ${COR_DA_FAIXA[sit.faixa]}`}>{TITULO_DA_FAIXA[sit.faixa]}</span>
+                      <SeloDaFaixa faixa={sit.faixa} titulo={TITULO_DA_FAIXA[sit.faixa]} />
                       <span className="text-sm text-slate-700">Sua nota: <b>{fmt(melhor.nota)}</b> (ENEM {melhor.ano})</span>
                     </div>
                     <p className="text-sm text-slate-700">
@@ -224,7 +217,7 @@ export function MeuSisuView(p: MeuSisuViewProps) {
                 {estimada && (
                   <div className="space-y-2 rounded-2xl border border-dashed border-sky-300 bg-sky-50/50 p-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className={`rounded-full px-3 py-1 text-xs font-black ${COR_DA_ESTIMATIVA[estimada.sit.faixa]}`}>{TITULO_DA_ESTIMATIVA[estimada.sit.faixa]}</span>
+                      <SeloDaFaixa faixa={estimada.sit.faixa} titulo={TITULO_DA_ESTIMATIVA[estimada.sit.faixa]} />
                       <span className="text-xs font-black uppercase tracking-widest text-sky-800">Estimada pelos acertos</span>
                     </div>
                     <p className="text-sm text-slate-800">

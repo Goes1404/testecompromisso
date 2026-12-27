@@ -43,7 +43,7 @@ export function AcertosEstimados(p: AcertosEstimadosProps) {
       </p>
 
       {temNotaOficial && (
-        <p className="flex items-start gap-2 rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-900">
+        <p className="flex items-start gap-2 rounded-2xl bg-blue-50 p-3 text-sm text-blue-950">
           <Info className="h-4 w-4 mt-0.5 shrink-0" /> Você já salvou a nota oficial de {ano}. Ela vale no lugar da estimativa.
         </p>
       )}

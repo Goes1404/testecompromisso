@@ -5,7 +5,7 @@ const fmt = (n: number) => n.toFixed(2).replace(".", ",");
 
 const SELO = {
   subindo: { rotulo: "Corte subindo", classe: "bg-orange-100 text-orange-900", Icone: TrendingUp },
-  caindo: { rotulo: "Corte caindo", classe: "bg-emerald-100 text-emerald-900", Icone: TrendingDown },
+  caindo: { rotulo: "Corte caindo", classe: "bg-blue-200 text-blue-950", Icone: TrendingDown },
   estavel: { rotulo: "Corte estável", classe: "bg-slate-200 text-slate-800", Icone: Minus },
 } as const;
 

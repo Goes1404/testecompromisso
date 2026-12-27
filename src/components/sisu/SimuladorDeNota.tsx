@@ -3,13 +3,10 @@
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { AREAS, ROTULO_DA_AREA, caminhosParaOCorte, situacao, type Faixa, type Notas, type Pesos } from "@/lib/sisu";
+import { SeloDaFaixa } from "./SeloDaFaixa";
 
 const fmt = (n: number) => n.toFixed(2).replace(".", ",");
 
-const COR: Record<Faixa, string> = {
-  folga: "bg-emerald-100 text-emerald-800", dentro: "bg-lime-100 text-lime-800", quase: "bg-amber-100 text-amber-800",
-  longe: "bg-red-100 text-red-800", sem_corte: "bg-slate-100 text-slate-600",
-};
 const TITULO: Record<Faixa, string> = {
   folga: "Com folga", dentro: "Dentro, mas apertado", quase: "Quase lá", longe: "Longe do corte", sem_corte: "Sem corte ainda",
 };
@@ -55,7 +52,7 @@ export function SimuladorDeNota({ nota, corte, notas, pesos, bonusPct }: {
             <span className="mt-1 flex justify-between text-xs text-slate-500 tabular-nums"><span>{minimo}</span><span>corte {fmt(corte)}</span><span>{maximo}</span></span>
           </label>
           <p className="flex flex-wrap items-center gap-2">
-            <span className={`rounded-full px-3 py-1 text-xs font-black ${COR[sit.faixa]}`}>{TITULO[sit.faixa]}</span>
+            <SeloDaFaixa faixa={sit.faixa} titulo={TITULO[sit.faixa]} />
             <span className="text-slate-700">{sit.texto}.</span>
           </p>
           {caminhos && caminhos.falta > 0 && (
