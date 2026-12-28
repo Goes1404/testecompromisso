@@ -16,6 +16,7 @@ import {
   LIMITE_DE_RESULTADOS, MeuSisuView, formularioVazio, minimosDe, pesosDe, type CorteAtual, type LinhaDoCurso, type Oferta,
 } from "@/components/sisu/MeuSisuView";
 import { useCoordenadasDosMunicipios } from "@/components/sisu/useCoordenadasDosMunicipios";
+import { COLUNAS_DA_OFERTA } from "@/components/sisu/comum";
 import { carregarTudo } from "@/lib/carregar-tudo";
 
 /**
@@ -26,7 +27,6 @@ import { carregarTudo } from "@/lib/carregar-tudo";
  * O desenho está em `components/sisu/MeuSisuView.tsx` (só props); aqui só busca e grava.
  */
 
-const COLUNAS = "id, codigo, busca, instituicao, sigla, uf, municipio, curso, grau, turno, peso_ling, peso_ch, peso_cn, peso_mat, peso_red, bonus_pct, min_ling, min_ch, min_cn, min_mat, min_red, fonte, coletado_em, pesos_de_edicao";
 
 export default function MeuSisuPage() {
   const coordenadas = useCoordenadasDosMunicipios();
@@ -189,7 +189,7 @@ export default function MeuSisuPage() {
     const meu = ++pedido.current;
     setBuscando(true);
     // As palavras já saem só com letras e números: nada de `%`, vírgula ou parêntese entra no filtro.
-    let q = supabase.from("sisu_ofertas").select(COLUNAS).eq("edicao", EDICAO_ATUAL);
+    let q = supabase.from("sisu_ofertas").select(COLUNAS_DA_OFERTA).eq("edicao", EDICAO_ATUAL);
     if (exato) q = q.eq("curso", exato);
     for (const p of palavras) q = q.ilike("busca", `%${p}%`);
     if (estado) q = q.eq("uf", estado);
@@ -286,7 +286,7 @@ export default function MeuSisuPage() {
     let cancelado = false;
     void (async () => {
       const { data } = await carregarTudo<Oferta>((de, ate) =>
-        supabase.from("sisu_ofertas").select(COLUNAS).eq("edicao", EDICAO_ATUAL).order("id").range(de, ate));
+        supabase.from("sisu_ofertas").select(COLUNAS_DA_OFERTA).eq("edicao", EDICAO_ATUAL).order("id").range(de, ate));
       if (!cancelado) setTodas(data);
     })();
     return () => { cancelado = true; };

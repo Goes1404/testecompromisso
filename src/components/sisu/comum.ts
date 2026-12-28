@@ -1,5 +1,5 @@
 import { EDICAO_ATUAL, rotuloDaData } from "@/lib/sisu";
-import type { Area, MelhorEdicao, Minimos, Pesos, Situacao } from "@/lib/sisu";
+import type { Area, Faixa, MelhorEdicao, Minimos, Pesos, Situacao } from "@/lib/sisu";
 import type { FaixaDeNota, SituacaoDaEstimativa } from "@/lib/sisu-estimativa";
 
 /** Tipos e formatadores que as peças do Meu SISU dividem (fora da view para não haver import circular). */
@@ -21,6 +21,11 @@ export interface LinhaDoCurso { o: Oferta; melhor: MelhorEdicao | null; corte: C
 
 
 export const fmt = (n: number) => n.toFixed(2).replace(".", ",");
+/** Colunas de `sisu_ofertas` que as telas de busca e de sugestão leem (mesma ordem em todas). */
+export const COLUNAS_DA_OFERTA = "id, codigo, busca, instituicao, sigla, uf, municipio, curso, grau, turno, peso_ling, peso_ch, peso_cn, peso_mat, peso_red, bonus_pct, min_ling, min_ch, min_cn, min_mat, min_red, fonte, coletado_em, pesos_de_edicao";
+export const TITULO_DA_FAIXA: Record<Faixa, string> = {
+  folga: "Com folga", dentro: "Dentro, mas apertado", quase: "Quase lá", longe: "Longe do corte", sem_corte: "Sem corte ainda",
+};
 export const pesosDe = (o: Oferta): Pesos => ({ ling: +o.peso_ling, ch: +o.peso_ch, cn: +o.peso_cn, mat: +o.peso_mat, red: +o.peso_red });
 export const minimosDe = (o: Oferta): Minimos => ({
   ling: o.min_ling === null ? null : +o.min_ling, ch: o.min_ch === null ? null : +o.min_ch, cn: o.min_cn === null ? null : +o.min_cn,

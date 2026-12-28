@@ -11,7 +11,7 @@ import {
 } from "@/lib/sisu";
 import { TendenciaDeAnos } from "./TendenciaDeAnos";
 import type { Origem } from "./alfinetes";
-import { fmt, formularioVazio, minimosDe, pesosDe, procedenciaDoCurso, type CorteAtual, type EstimativaDoCurso, type LinhaDoCurso, type Oferta } from "./comum";
+import { TITULO_DA_FAIXA, fmt, formularioVazio, minimosDe, pesosDe, procedenciaDoCurso, type CorteAtual, type EstimativaDoCurso, type LinhaDoCurso, type Oferta } from "./comum";
 export { fmt, formularioVazio, minimosDe, pesosDe };
 export type { CorteAtual, EstimativaDoCurso, LinhaDoCurso, Oferta };
 import { AcertosEstimados, type AcertosEstimadosProps } from "./AcertosEstimados";
@@ -40,9 +40,6 @@ export const LIMITE_DE_RESULTADOS = 30;
 
 const TITULO_DA_ESTIMATIVA: Record<Faixa | "depende", string> = {
   folga: "Com folga", dentro: "Dentro, mas apertado", depende: "Depende", quase: "Quase lá", longe: "Longe do corte", sem_corte: "Sem corte ainda",
-};
-const TITULO_DA_FAIXA: Record<Faixa, string> = {
-  folga: "Com folga", dentro: "Dentro, mas apertado", quase: "Quase lá", longe: "Longe do corte", sem_corte: "Sem corte ainda",
 };
 
 export interface MeuSisuViewProps {

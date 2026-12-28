@@ -4,7 +4,8 @@
  */
 import { readFileSync } from "node:fs";
 import {
-  AVISO_DO_TESTE, ESCALA, PERFIS, PONTOS_POR_TIPO, QUESTOES, TIPOS, calcularInteresses, respondidas, type Respostas, type Tipo,
+  AVISO_DO_TESTE, ESCALA, PERFIS, PONTOS_POR_TIPO, QUESTOES, TIPOS, TAMANHO_DO_RANKING, calcularInteresses, rankingDeProfissoes, respondidas,
+  type Respostas, type Tipo,
 } from "../src/lib/interesses";
 
 let falhas = 0;
@@ -56,6 +57,24 @@ eq("resposta fora da escala (5): sem resultado", calcularInteresses({ ...todas(2
 eq("resposta negativa: sem resultado", calcularInteresses({ ...todas(2), 3: -1 }), null);
 eq("resposta fracionária: sem resultado", calcularInteresses({ ...todas(2), 3: 2.5 }), null);
 eq("resposta em texto: sem resultado", calcularInteresses({ ...todas(2), 3: "4" as unknown as number }), null);
+
+/* ─── ranking de profissões (sugestão, em ordem) ─── */
+eq("toda profissão tem curso de busca (sem acento e minúsculo)", TIPOS.every((t) => PERFIS[t].profissoes.every((p) => p.curso && p.curso === p.curso.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase())), true);
+{
+  const rk = rankingDeProfissoes(calcularInteresses(so("I", 4, 0))!);
+  eq("ranking com 5 posições numeradas de 1 a 5", rk.map((s) => s.posicao), [1, 2, 3, 4, 5]);
+  eq("sem nome repetido no ranking", new Set(rk.map((s) => s.profissao.nome)).size, rk.length);
+  eq("a primeira vem da área mais forte", rk[0].area, "I");
+}
+{
+  const x = calcularInteresses(Object.fromEntries(QUESTOES.map((q) => [q.id, q.tipo === "S" ? 4 : q.tipo === "A" ? 3 : q.tipo === "C" ? 1 : 0])))!;
+  const rk = rankingDeProfissoes(x);
+  eq("áreas em destaque se alternam: 1ª de cada, depois 2ª de cada", rk.slice(0, 4).map((s) => s.area), [x.destaque[0], x.destaque[1], x.destaque[0], x.destaque[1]]);
+  eq("nunca passa do tamanho do ranking", rk.length <= TAMANHO_DO_RANKING && rk.length >= 3, true);
+  eq("só profissões das áreas em destaque", rk.every((s) => x.destaque.includes(s.area)), true);
+}
+eq("sem perfil: sem ranking", rankingDeProfissoes(calcularInteresses(todas(2))!), []);
+eq("limite respeitado", rankingDeProfissoes(calcularInteresses(so("A", 4, 0))!, 3).length, 3);
 eq("progresso conta só respostas válidas", respondidas({ 1: 0, 2: 4, 3: 9, 4: -1, 5: 2.5 }), 2);
 
 /* ─── privacidade: nada é gravado ─── */

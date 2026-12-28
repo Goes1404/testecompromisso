@@ -17,6 +17,8 @@ export interface Profissao {
   nome: string;
   /** O que a pessoa faz no dia a dia, em uma frase. Sem salário nem "empregabilidade": não temos esse dado. */
   faz: string;
+  /** Nome do curso que leva a esta profissão, sem acento: é o que a busca do SISU procura. */
+  curso: string;
 }
 export interface PerfilDeInteresse {
   tipo: Tipo; nome: string; resumo: string;
@@ -31,10 +33,10 @@ export const PERFIS: Record<Tipo, PerfilDeInteresse> = {
     tipo: "R", nome: "Mão na massa",
     resumo: "Você gosta de coisas concretas: montar, construir, consertar, mexer com máquinas, plantas e natureza.",
     profissoes: [
-      { nome: "Engenheiro(a) civil", faz: "Projeta e acompanha obras: prédios, pontes, estradas e saneamento." },
-      { nome: "Engenheiro(a) mecânico(a) ou elétrico(a)", faz: "Cria e mantém máquinas, motores e sistemas de energia." },
-      { nome: "Engenheiro(a) agrônomo(a)", faz: "Cuida de lavouras, solo e produção de alimentos." },
-      { nome: "Técnico(a) de nível médio", faz: "Monta, testa e conserta equipamentos. Os cursos técnicos da ETEC levam a isso." },
+      { nome: "Engenheiro(a) civil", faz: "Projeta e acompanha obras: prédios, pontes, estradas e saneamento.", curso: "engenharia civil" },
+      { nome: "Engenheiro(a) mecânico(a) ou elétrico(a)", faz: "Cria e mantém máquinas, motores e sistemas de energia.", curso: "engenharia mecanica" },
+      { nome: "Engenheiro(a) agrônomo(a)", faz: "Cuida de lavouras, solo e produção de alimentos.", curso: "agronomia" },
+      { nome: "Arquiteto(a) e urbanista", faz: "Projeta casas, prédios e espaços públicos, do desenho à obra.", curso: "arquitetura" },
     ],
     buscas: ["engenharia", "arquitetura", "agronomia", "tecnologia"],
   },
@@ -42,10 +44,10 @@ export const PERFIS: Record<Tipo, PerfilDeInteresse> = {
     tipo: "I", nome: "Investigador(a)",
     resumo: "Você gosta de entender como as coisas funcionam, resolver problemas difíceis e pesquisar a fundo.",
     profissoes: [
-      { nome: "Médico(a)", faz: "Diagnostica e trata doenças, e acompanha a saúde das pessoas." },
-      { nome: "Pesquisador(a) em ciências", faz: "Investiga, testa hipóteses e publica o que descobre." },
-      { nome: "Químico(a) ou biólogo(a)", faz: "Analisa substâncias e seres vivos em laboratório e na indústria." },
-      { nome: "Desenvolvedor(a) de software", faz: "Escreve programas e sistemas que resolvem problemas do dia a dia." },
+      { nome: "Médico(a)", faz: "Diagnostica e trata doenças, e acompanha a saúde das pessoas.", curso: "medicina" },
+      { nome: "Pesquisador(a) em ciências", faz: "Investiga, testa hipóteses e publica o que descobre.", curso: "ciencias biologicas" },
+      { nome: "Químico(a) ou biólogo(a)", faz: "Analisa substâncias e seres vivos em laboratório e na indústria.", curso: "quimica" },
+      { nome: "Desenvolvedor(a) de software", faz: "Escreve programas e sistemas que resolvem problemas do dia a dia.", curso: "ciencia da computacao" },
     ],
     buscas: ["fisica", "quimica", "biologia", "computacao", "matematica", "medicina"],
   },
@@ -53,10 +55,10 @@ export const PERFIS: Record<Tipo, PerfilDeInteresse> = {
     tipo: "A", nome: "Criativo(a)",
     resumo: "Você gosta de criar, de se expressar e de fazer as coisas do seu jeito: imagem, texto, música, ideias novas.",
     profissoes: [
-      { nome: "Designer", faz: "Cria a aparência de produtos, sites, embalagens e marcas." },
-      { nome: "Jornalista", faz: "Apura, escreve e apresenta notícias e reportagens." },
-      { nome: "Ator/atriz, músico ou diretor(a) de cinema", faz: "Cria e interpreta espetáculos, músicas e filmes." },
-      { nome: "Fotógrafo(a) ou videomaker", faz: "Registra imagens e monta vídeos para pessoas e empresas." },
+      { nome: "Designer", faz: "Cria a aparência de produtos, sites, embalagens e marcas.", curso: "design" },
+      { nome: "Jornalista", faz: "Apura, escreve e apresenta notícias e reportagens.", curso: "jornalismo" },
+      { nome: "Ator/atriz, músico ou diretor(a) de cinema", faz: "Cria e interpreta espetáculos, músicas e filmes.", curso: "musica" },
+      { nome: "Fotógrafo(a) ou videomaker", faz: "Registra imagens e monta vídeos para pessoas e empresas.", curso: "audiovisual" },
     ],
     buscas: ["design", "artes", "jornalismo", "musica", "cinema", "arquitetura"],
   },
@@ -64,10 +66,10 @@ export const PERFIS: Record<Tipo, PerfilDeInteresse> = {
     tipo: "S", nome: "Pessoas e cuidado",
     resumo: "Você gosta de ajudar, ensinar, ouvir e trabalhar com gente, e se importa com a comunidade.",
     profissoes: [
-      { nome: "Professor(a)", faz: "Planeja aulas e acompanha o aprendizado de crianças, jovens ou adultos." },
-      { nome: "Psicólogo(a)", faz: "Escuta, acompanha e ajuda pessoas a lidar com dificuldades emocionais." },
-      { nome: "Assistente social", faz: "Trabalha com famílias e comunidades para garantir direitos e apoio." },
-      { nome: "Enfermeiro(a)", faz: "Cuida de pacientes, aplica tratamentos e organiza o trabalho da equipe de saúde." },
+      { nome: "Professor(a)", faz: "Planeja aulas e acompanha o aprendizado de crianças, jovens ou adultos.", curso: "pedagogia" },
+      { nome: "Psicólogo(a)", faz: "Escuta, acompanha e ajuda pessoas a lidar com dificuldades emocionais.", curso: "psicologia" },
+      { nome: "Assistente social", faz: "Trabalha com famílias e comunidades para garantir direitos e apoio.", curso: "servico social" },
+      { nome: "Enfermeiro(a)", faz: "Cuida de pacientes, aplica tratamentos e organiza o trabalho da equipe de saúde.", curso: "enfermagem" },
     ],
     buscas: ["pedagogia", "psicologia", "enfermagem", "servico social", "letras"],
   },
@@ -75,10 +77,10 @@ export const PERFIS: Record<Tipo, PerfilDeInteresse> = {
     tipo: "E", nome: "Liderança e negócios",
     resumo: "Você gosta de liderar, decidir, convencer, empreender e alcançar metas ambiciosas.",
     profissoes: [
-      { nome: "Administrador(a) ou gestor(a)", faz: "Organiza equipes, metas e recursos de empresas e projetos." },
-      { nome: "Advogado(a)", faz: "Defende direitos e orienta pessoas e empresas sobre a lei." },
-      { nome: "Publicitário(a) ou profissional de marketing", faz: "Planeja campanhas para divulgar marcas e produtos." },
-      { nome: "Empreendedor(a)", faz: "Cria e toca o próprio negócio, da ideia à venda." },
+      { nome: "Administrador(a) ou gestor(a)", faz: "Organiza equipes, metas e recursos de empresas e projetos.", curso: "administracao" },
+      { nome: "Advogado(a)", faz: "Defende direitos e orienta pessoas e empresas sobre a lei.", curso: "direito" },
+      { nome: "Publicitário(a) ou profissional de marketing", faz: "Planeja campanhas para divulgar marcas e produtos.", curso: "publicidade" },
+      { nome: "Empreendedor(a)", faz: "Cria e toca o próprio negócio, da ideia à venda.", curso: "economia" },
     ],
     buscas: ["administracao", "direito", "economia", "relacoes internacionais", "publicidade"],
   },
@@ -86,10 +88,10 @@ export const PERFIS: Record<Tipo, PerfilDeInteresse> = {
     tipo: "C", nome: "Organização e números",
     resumo: "Você gosta de ordem, planejamento, precisão e de trabalhar com números, dados e processos.",
     profissoes: [
-      { nome: "Contador(a)", faz: "Registra as contas de empresas e cuida dos impostos e balanços." },
-      { nome: "Analista de dados ou estatístico(a)", faz: "Organiza números e transforma dados em respostas para decisões." },
-      { nome: "Analista financeiro(a) ou auditor(a)", faz: "Acompanha dinheiro, custos e controles de uma empresa." },
-      { nome: "Analista de sistemas", faz: "Mapeia processos e organiza as ferramentas que uma empresa usa." },
+      { nome: "Contador(a)", faz: "Registra as contas de empresas e cuida dos impostos e balanços.", curso: "ciencias contabeis" },
+      { nome: "Analista de dados ou estatístico(a)", faz: "Organiza números e transforma dados em respostas para decisões.", curso: "estatistica" },
+      { nome: "Analista financeiro(a) ou auditor(a)", faz: "Acompanha dinheiro, custos e controles de uma empresa.", curso: "ciencias economicas" },
+      { nome: "Analista de sistemas", faz: "Mapeia processos e organiza as ferramentas que uma empresa usa.", curso: "sistemas de informacao" },
     ],
     buscas: ["contabeis", "estatistica", "sistemas de informacao", "administracao", "economia"],
   },
@@ -171,6 +173,38 @@ export function calcularInteresses(respostas: Respostas): ResultadoDoTeste | nul
   const semPerfil = valores[0] === 0 || valores[0] - valores[valores.length - 1] <= 4;
   const destaque = semPerfil ? [] : ordem.slice(0, 2).concat(valores[2] === valores[1] ? [ordem[2]] : []);
   return { pontos, ordem, destaque, semPerfil };
+}
+
+export interface SugestaoDeProfissao {
+  /** 1 = a que mais combina. */
+  posicao: number;
+  profissao: Profissao;
+  /** Área de interesse que puxou esta profissão. */
+  area: Tipo;
+}
+
+/** Quantas profissões o ranking mostra. */
+export const TAMANHO_DO_RANKING = 5;
+
+/**
+ * Ranking de profissões: as áreas em destaque se alternam (1ª profissão da área mais forte, 1ª da
+ * segunda, 2ª da mais forte…), sem repetir nome. Assim o aluno vê as duas áreas, não só a primeira.
+ * Sem perfil (respostas parecidas) não há ranking: vazio.
+ */
+export function rankingDeProfissoes(resultado: ResultadoDoTeste, limite: number = TAMANHO_DO_RANKING): SugestaoDeProfissao[] {
+  if (resultado.semPerfil) return [];
+  const saida: SugestaoDeProfissao[] = [];
+  const nomes = new Set<string>();
+  const maior = Math.max(...resultado.destaque.map((t) => PERFIS[t].profissoes.length));
+  for (let i = 0; i < maior && saida.length < limite; i++) {
+    for (const area of resultado.destaque) {
+      const profissao = PERFIS[area].profissoes[i];
+      if (!profissao || nomes.has(profissao.nome) || saida.length >= limite) continue;
+      nomes.add(profissao.nome);
+      saida.push({ posicao: saida.length + 1, profissao, area });
+    }
+  }
+  return saida;
 }
 
 /** Quantas respostas válidas já há (para a barra de progresso). */

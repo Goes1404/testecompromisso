@@ -1,20 +1,22 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, Compass, Info, RotateCcw, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  AVISO_DO_TESTE, ESCALA, PERFIS, PONTOS_POR_TIPO, QUESTOES, TIPOS, calcularInteresses, respondidas, type Respostas, type Tipo,
+  AVISO_DO_TESTE, ESCALA, PERFIS, PONTOS_POR_TIPO, QUESTOES, TIPOS, calcularInteresses, rankingDeProfissoes, respondidas, type Respostas, type Tipo,
 } from "@/lib/interesses";
 
 /**
  * Teste de interesses, uma pergunta por vez. O estado (respostas, resultado) fica só na memória desta tela:
  * nada é enviado nem guardado — é aluno menor e não há motivo para a plataforma saber as respostas.
  */
-export function TesteDeInteresses({ rotaDaBusca = "/dashboard/student/sisu" }: {
+export function TesteDeInteresses({ rotaDaBusca = "/dashboard/student/sisu", renderCursos }: {
   /** Para onde o botão "pesquisar cursos" leva (com `?busca=`). */
   rotaDaBusca?: string;
+  /** Cursos de cada profissão do ranking (a página monta, com as notas do aluno). */
+  renderCursos?: (curso: string) => ReactNode;
 }) {
   const [respostas, setRespostas] = useState<Respostas>({});
   const [atual, setAtual] = useState(0);
@@ -75,7 +77,7 @@ export function TesteDeInteresses({ rotaDaBusca = "/dashboard/student/sisu" }: {
           )}
         </section>
       ) : (
-        <Resultado resultado={resultado} refazer={refazer} rotaDaBusca={rotaDaBusca} />
+        <Resultado resultado={resultado} refazer={refazer} rotaDaBusca={rotaDaBusca} renderCursos={renderCursos} />
       )}
 
       <p className="flex items-start gap-2 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">
@@ -85,8 +87,11 @@ export function TesteDeInteresses({ rotaDaBusca = "/dashboard/student/sisu" }: {
   );
 }
 
-function Resultado({ resultado, refazer, rotaDaBusca }: { resultado: NonNullable<ReturnType<typeof calcularInteresses>>; refazer: () => void; rotaDaBusca: string }) {
+function Resultado({ resultado, refazer, rotaDaBusca, renderCursos }: {
+  resultado: NonNullable<ReturnType<typeof calcularInteresses>>; refazer: () => void; rotaDaBusca: string; renderCursos?: (curso: string) => ReactNode;
+}) {
   const { pontos, ordem, destaque, semPerfil } = resultado;
+  const ranking = rankingDeProfissoes(resultado);
   return (
     <div className="space-y-4">
       <section className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
@@ -98,7 +103,7 @@ function Resultado({ resultado, refazer, rotaDaBusca }: { resultado: NonNullable
           </p>
         ) : (
           <p className="text-sm text-slate-700">
-            Os interesses que mais apareceram foram <b>{destaque.map((t) => PERFIS[t].nome).join(" e ")}</b>. Abaixo estão profissões que costumam combinar com eles. É uma pista para começar, não uma decisão.
+            Os interesses que mais apareceram foram <b>{destaque.map((t) => PERFIS[t].nome).join(" e ")}</b>. Abaixo estão as profissões que mais combinam com eles, com os cursos que você pode pesquisar. É uma sugestão para começar, não uma decisão.
           </p>
         )}
         <ul className="space-y-2" aria-label="Pontuação por tipo de interesse">
@@ -116,21 +121,37 @@ function Resultado({ resultado, refazer, rotaDaBusca }: { resultado: NonNullable
         </ul>
       </section>
 
+      {ranking.length > 0 && (
+        <section className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
+          <div className="space-y-1">
+            <h2 className="text-xl md:text-2xl font-black italic text-slate-900">Profissões que mais combinam com você</h2>
+            <p className="text-sm text-slate-600">
+              Em ordem, da que mais combina à que combina menos. Cada uma traz os cursos do SISU 2027 e, se você já salvou suas notas do ENEM, em quais você passa.
+              É uma sugestão para conversar, não uma decisão.
+            </p>
+          </div>
+          <ol className="space-y-4" aria-label="Ranking de profissões">
+            {ranking.map((s) => (
+              <li key={s.profissao.nome} className="rounded-3xl border border-slate-200 p-4 space-y-3">
+                <div className="flex items-start gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-orange-500 font-black text-white" aria-hidden="true">{s.posicao}</span>
+                  <div className="min-w-0 space-y-1">
+                    <p className="font-black text-slate-900">{s.profissao.nome}</p>
+                    <p className="text-sm text-slate-600">{s.profissao.faz}</p>
+                    <p className="text-xs font-bold text-slate-500">Ligada a {PERFIS[s.area].nome}</p>
+                  </div>
+                </div>
+                {renderCursos && <div className="border-t border-slate-100 pt-3">{renderCursos(s.profissao.curso)}</div>}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
       {destaque.map((t: Tipo) => (
         <section key={t} className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-3">
           <h3 className="text-lg font-black italic text-slate-900">{PERFIS[t].nome}</h3>
           <p className="text-sm text-slate-700">{PERFIS[t].resumo}</p>
-          <div>
-            <p className="text-xs font-black uppercase tracking-widest text-slate-500">Profissões que costumam combinar</p>
-            <ul className="mt-2 space-y-3">
-              {PERFIS[t].profissoes.map((p) => (
-                <li key={p.nome}>
-                  <p className="text-sm font-black text-slate-900">{p.nome}</p>
-                  <p className="text-sm text-slate-600">{p.faz}</p>
-                </li>
-              ))}
-            </ul>
-          </div>
           <div>
             <p className="text-xs font-black uppercase tracking-widest text-slate-500">Cursos para pesquisar no Meu SISU</p>
             <div className="mt-1 flex flex-wrap gap-2">
