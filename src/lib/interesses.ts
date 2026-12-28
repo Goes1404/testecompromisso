@@ -13,10 +13,15 @@ export const TIPOS = ["R", "I", "A", "S", "E", "C"] as const;
 export type Tipo = (typeof TIPOS)[number];
 
 export interface Questao { id: number; tipo: Tipo; texto: string }
+export interface Profissao {
+  nome: string;
+  /** O que a pessoa faz no dia a dia, em uma frase. Sem salário nem "empregabilidade": não temos esse dado. */
+  faz: string;
+}
 export interface PerfilDeInteresse {
   tipo: Tipo; nome: string; resumo: string;
-  /** Áreas de estudo que costumam combinar (texto para o aluno). */
-  areas: string[];
+  /** Profissões que costumam combinar com o perfil (texto para o aluno). */
+  profissoes: Profissao[];
   /** Palavras (já sem acento) para a busca de cursos do Meu SISU. */
   buscas: string[];
 }
@@ -25,37 +30,67 @@ export const PERFIS: Record<Tipo, PerfilDeInteresse> = {
   R: {
     tipo: "R", nome: "Mão na massa",
     resumo: "Você gosta de coisas concretas: montar, construir, consertar, mexer com máquinas, plantas e natureza.",
-    areas: ["Engenharias", "Arquitetura", "Agronomia e ciências agrárias", "Tecnologia e mecânica"],
+    profissoes: [
+      { nome: "Engenheiro(a) civil", faz: "Projeta e acompanha obras: prédios, pontes, estradas e saneamento." },
+      { nome: "Engenheiro(a) mecânico(a) ou elétrico(a)", faz: "Cria e mantém máquinas, motores e sistemas de energia." },
+      { nome: "Engenheiro(a) agrônomo(a)", faz: "Cuida de lavouras, solo e produção de alimentos." },
+      { nome: "Técnico(a) de nível médio", faz: "Monta, testa e conserta equipamentos. Os cursos técnicos da ETEC levam a isso." },
+    ],
     buscas: ["engenharia", "arquitetura", "agronomia", "tecnologia"],
   },
   I: {
     tipo: "I", nome: "Investigador(a)",
     resumo: "Você gosta de entender como as coisas funcionam, resolver problemas difíceis e pesquisar a fundo.",
-    areas: ["Ciências (Física, Química, Biologia)", "Matemática e Computação", "Medicina e áreas da saúde", "Pesquisa"],
+    profissoes: [
+      { nome: "Médico(a)", faz: "Diagnostica e trata doenças, e acompanha a saúde das pessoas." },
+      { nome: "Pesquisador(a) em ciências", faz: "Investiga, testa hipóteses e publica o que descobre." },
+      { nome: "Químico(a) ou biólogo(a)", faz: "Analisa substâncias e seres vivos em laboratório e na indústria." },
+      { nome: "Desenvolvedor(a) de software", faz: "Escreve programas e sistemas que resolvem problemas do dia a dia." },
+    ],
     buscas: ["fisica", "quimica", "biologia", "computacao", "matematica", "medicina"],
   },
   A: {
     tipo: "A", nome: "Criativo(a)",
     resumo: "Você gosta de criar, de se expressar e de fazer as coisas do seu jeito: imagem, texto, música, ideias novas.",
-    areas: ["Design e Artes", "Comunicação e Jornalismo", "Música, Teatro e Cinema", "Arquitetura e Urbanismo"],
+    profissoes: [
+      { nome: "Designer", faz: "Cria a aparência de produtos, sites, embalagens e marcas." },
+      { nome: "Jornalista", faz: "Apura, escreve e apresenta notícias e reportagens." },
+      { nome: "Ator/atriz, músico ou diretor(a) de cinema", faz: "Cria e interpreta espetáculos, músicas e filmes." },
+      { nome: "Fotógrafo(a) ou videomaker", faz: "Registra imagens e monta vídeos para pessoas e empresas." },
+    ],
     buscas: ["design", "artes", "jornalismo", "musica", "cinema", "arquitetura"],
   },
   S: {
     tipo: "S", nome: "Pessoas e cuidado",
     resumo: "Você gosta de ajudar, ensinar, ouvir e trabalhar com gente, e se importa com a comunidade.",
-    areas: ["Educação e Pedagogia", "Psicologia e Serviço Social", "Enfermagem e saúde", "Letras e Humanidades"],
+    profissoes: [
+      { nome: "Professor(a)", faz: "Planeja aulas e acompanha o aprendizado de crianças, jovens ou adultos." },
+      { nome: "Psicólogo(a)", faz: "Escuta, acompanha e ajuda pessoas a lidar com dificuldades emocionais." },
+      { nome: "Assistente social", faz: "Trabalha com famílias e comunidades para garantir direitos e apoio." },
+      { nome: "Enfermeiro(a)", faz: "Cuida de pacientes, aplica tratamentos e organiza o trabalho da equipe de saúde." },
+    ],
     buscas: ["pedagogia", "psicologia", "enfermagem", "servico social", "letras"],
   },
   E: {
     tipo: "E", nome: "Liderança e negócios",
     resumo: "Você gosta de liderar, decidir, convencer, empreender e alcançar metas ambiciosas.",
-    areas: ["Administração e Empreendedorismo", "Direito", "Economia e Relações Internacionais", "Publicidade e Marketing"],
+    profissoes: [
+      { nome: "Administrador(a) ou gestor(a)", faz: "Organiza equipes, metas e recursos de empresas e projetos." },
+      { nome: "Advogado(a)", faz: "Defende direitos e orienta pessoas e empresas sobre a lei." },
+      { nome: "Publicitário(a) ou profissional de marketing", faz: "Planeja campanhas para divulgar marcas e produtos." },
+      { nome: "Empreendedor(a)", faz: "Cria e toca o próprio negócio, da ideia à venda." },
+    ],
     buscas: ["administracao", "direito", "economia", "relacoes internacionais", "publicidade"],
   },
   C: {
     tipo: "C", nome: "Organização e números",
     resumo: "Você gosta de ordem, planejamento, precisão e de trabalhar com números, dados e processos.",
-    areas: ["Ciências Contábeis", "Estatística e Ciência de Dados", "Sistemas de Informação", "Administração e Finanças"],
+    profissoes: [
+      { nome: "Contador(a)", faz: "Registra as contas de empresas e cuida dos impostos e balanços." },
+      { nome: "Analista de dados ou estatístico(a)", faz: "Organiza números e transforma dados em respostas para decisões." },
+      { nome: "Analista financeiro(a) ou auditor(a)", faz: "Acompanha dinheiro, custos e controles de uma empresa." },
+      { nome: "Analista de sistemas", faz: "Mapeia processos e organiza as ferramentas que uma empresa usa." },
+    ],
     buscas: ["contabeis", "estatistica", "sistemas de informacao", "administracao", "economia"],
   },
 };

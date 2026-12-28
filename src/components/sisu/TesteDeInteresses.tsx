@@ -35,9 +35,9 @@ export function TesteDeInteresses({ rotaDaBusca = "/dashboard/student/sisu" }: {
           <ArrowLeft className="h-4 w-4" /> Meu SISU
         </Link>
         <h1 className="text-3xl md:text-4xl font-black italic text-slate-900 flex items-center gap-3">
-          <Compass className="h-8 w-8 text-orange-500 shrink-0" /> Do que eu gosto?
+          <Compass className="h-8 w-8 text-orange-500 shrink-0" /> Teste de profissão
         </h1>
-        <p className="text-sm text-slate-600">Não sabe por onde começar a escolher curso? Responda {QUESTOES.length} frases sobre o que você gosta de fazer. Não existe resposta certa.</p>
+        <p className="text-sm text-slate-600">Não sabe qual profissão combina com você? Responda {QUESTOES.length} frases sobre o que você gosta de fazer. Não existe resposta certa.</p>
       </header>
 
       {!resultado ? (
@@ -98,7 +98,7 @@ function Resultado({ resultado, refazer, rotaDaBusca }: { resultado: NonNullable
           </p>
         ) : (
           <p className="text-sm text-slate-700">
-            Os interesses que mais apareceram foram <b>{destaque.map((t) => PERFIS[t].nome).join(" e ")}</b>. É uma pista para começar a procurar, não uma decisão.
+            Os interesses que mais apareceram foram <b>{destaque.map((t) => PERFIS[t].nome).join(" e ")}</b>. Abaixo estão profissões que costumam combinar com eles. É uma pista para começar, não uma decisão.
           </p>
         )}
         <ul className="space-y-2" aria-label="Pontuação por tipo de interesse">
@@ -121,11 +121,18 @@ function Resultado({ resultado, refazer, rotaDaBusca }: { resultado: NonNullable
           <h3 className="text-lg font-black italic text-slate-900">{PERFIS[t].nome}</h3>
           <p className="text-sm text-slate-700">{PERFIS[t].resumo}</p>
           <div>
-            <p className="text-xs font-black uppercase tracking-widest text-slate-500">Áreas que costumam combinar</p>
-            <p className="text-sm text-slate-700">{PERFIS[t].areas.join(" · ")}</p>
+            <p className="text-xs font-black uppercase tracking-widest text-slate-500">Profissões que costumam combinar</p>
+            <ul className="mt-2 space-y-3">
+              {PERFIS[t].profissoes.map((p) => (
+                <li key={p.nome}>
+                  <p className="text-sm font-black text-slate-900">{p.nome}</p>
+                  <p className="text-sm text-slate-600">{p.faz}</p>
+                </li>
+              ))}
+            </ul>
           </div>
           <div>
-            <p className="text-xs font-black uppercase tracking-widest text-slate-500">Pesquisar cursos no Meu SISU</p>
+            <p className="text-xs font-black uppercase tracking-widest text-slate-500">Cursos para pesquisar no Meu SISU</p>
             <div className="mt-1 flex flex-wrap gap-2">
               {PERFIS[t].buscas.map((b) => (
                 <Link key={b} href={`${rotaDaBusca}?busca=${encodeURIComponent(b)}`} className="inline-flex items-center gap-1 rounded-full border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100">

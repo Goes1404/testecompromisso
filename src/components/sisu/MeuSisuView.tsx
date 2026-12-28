@@ -230,9 +230,6 @@ export function MeuSisuView(p: MeuSisuViewProps) {
       {/* Busca */}
       <section className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
         <h2 className="text-xl md:text-2xl font-black italic text-slate-900">Buscar curso</h2>
-        <Link href={hrefInteresses} className="flex min-h-11 items-center gap-2 rounded-2xl bg-orange-50 p-3 text-sm font-bold text-orange-900 hover:bg-orange-100">
-          <Compass className="h-4 w-4 shrink-0" /> Não sabe qual curso procurar? Descubra do que você gosta
-        </Link>
         <div className="flex flex-col sm:flex-row gap-2">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
@@ -396,6 +393,17 @@ export function MeuSisuView(p: MeuSisuViewProps) {
       <div id="comparar">
         <ComparadorDeCursos linhas={comparar.linhas} modalidade={modalidade} anuais={anuais} remover={comparar.remover} limpar={comparar.limpar} />
       </div>
+
+      {/* Último bloco da página: o teste de profissão. */}
+      <section aria-labelledby="teste-profissao" className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-3">
+        <h2 id="teste-profissao" className="text-xl md:text-2xl font-black italic text-slate-900 flex items-center gap-2">
+          <Compass className="h-6 w-6 text-orange-500 shrink-0" /> Não sabe qual profissão combina com você?
+        </h2>
+        <p className="text-sm text-slate-700">Responda 24 frases sobre o que você gosta de fazer e veja profissões e cursos que costumam combinar. É uma pista para começar, não uma decisão.</p>
+        <Link href={hrefInteresses} className="inline-flex min-h-11 items-center gap-2 rounded-2xl bg-orange-500 px-5 py-2 text-sm font-black text-white shadow hover:bg-orange-600">
+          <Compass className="h-4 w-4" /> Fazer o teste de profissão
+        </Link>
+      </section>
     </div>
   );
 }

@@ -24,7 +24,7 @@ eq("4 perguntas por tipo", TIPOS.map((t) => QUESTOES.filter((q) => q.tipo === t)
 eq("tipos misturados (nunca dois iguais em seguida)", QUESTOES.every((q, i) => i === 0 || QUESTOES[i - 1].tipo !== q.tipo), true);
 eq("texto de pergunta único e não vazio", new Set(QUESTOES.map((q) => q.texto)).size === 24 && QUESTOES.every((q) => q.texto.trim().length > 10), true);
 eq("escala de 5 pontos e teto de 16 por tipo", [ESCALA.length, PONTOS_POR_TIPO], [5, 16]);
-eq("todo tipo tem perfil, áreas e buscas", TIPOS.every((t) => PERFIS[t].nome && PERFIS[t].areas.length >= 3 && PERFIS[t].buscas.length >= 3), true);
+eq("todo tipo tem perfil, profissões e buscas", TIPOS.every((t) => PERFIS[t].nome && PERFIS[t].profissoes.length >= 3 && PERFIS[t].buscas.length >= 3), true);
 eq("buscas já sem acento e em minúsculas (a busca do SISU é assim)", TIPOS.every((t) => PERFIS[t].buscas.every((b) => b === b.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase())), true);
 
 /* ─── a conta ─── */
