@@ -1,5 +1,7 @@
 "use client";
 
+import { useMemo } from "react";
+import dynamic from "next/dynamic";
 import { AlertTriangle, ChevronDown, Compass, GraduationCap, Info, Loader2, Save, Search, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,6 +10,7 @@ import {
   type Area, type Faixa, type Minimos, type NotasDoAno, type Pesos, type PontoAnual, type PontoDoCorte,
 } from "@/lib/sisu";
 import { TendenciaDeAnos } from "./TendenciaDeAnos";
+import type { Origem } from "./alfinetes";
 import { fmt, formularioVazio, minimosDe, pesosDe, procedenciaDoCurso, type CorteAtual, type EstimativaDoCurso, type LinhaDoCurso, type Oferta } from "./comum";
 export { fmt, formularioVazio, minimosDe, pesosDe };
 export type { CorteAtual, EstimativaDoCurso, LinhaDoCurso, Oferta };
@@ -16,7 +19,14 @@ import Link from "next/link";
 import { ComparadorDeCursos } from "./ComparadorDeCursos";
 import { PrazosDoSisu } from "./PrazosDoSisu";
 import { SimuladorDeNota } from "./SimuladorDeNota";
-import { SeloDaFaixa } from "./SeloDaFaixa";
+import { SeloDaFaixa, type FaixaOuDepende } from "./SeloDaFaixa";
+import { alfinetesDasLinhas } from "./alfinetes";
+
+// O Leaflet mexe no DOM: só carrega no navegador, e só quando a tela tem cursos para mostrar.
+const MapaDeUniversidades = dynamic(
+  () => import("./MapaDeUniversidades").then((m) => m.MapaDeUniversidades),
+  { ssr: false, loading: () => <div className="h-[420px] rounded-[2rem] bg-slate-100" aria-hidden="true" /> },
+);
 import type { FaixaDeNota, SituacaoDaEstimativa } from "@/lib/sisu-estimativa";
 import type { MelhorEdicao, Situacao } from "@/lib/sisu";
 
@@ -53,16 +63,26 @@ export interface MeuSisuViewProps {
   hoje: string;
   /** Para onde vai o link do teste de interesses. */
   hrefInteresses: string;
+  /** Centro de cada município (chave `UF|nome`), para o mapa. `null` enquanto carrega. */
+  coordenadas: Record<string, [number, number]> | null;
   /** Comparador de dois cursos: `ids` dos escolhidos, `linhas` já montadas, e as ações. */
   comparar: { ids: string[]; alternar: (ofertaId: string) => void; linhas: LinhaDoCurso[]; remover: (ofertaId: string) => void; limpar: () => void };
 }
+
+/** Texto do cartão do pino: a faixa, e "(estimativa)" quando não há nota oficial. */
+const rotuloDoPino = (faixa: FaixaOuDepende, origem: Origem): string =>
+  origem === "estimativa" ? `${TITULO_DA_ESTIMATIVA[faixa]} (estimativa)` : TITULO_DA_ESTIMATIVA[faixa];
 
 export function MeuSisuView(p: MeuSisuViewProps) {
   const {
     anoAberto, setAnoAberto, formAtual, mudarNota, salvas, salvando, salvar, limpar, termo, setTermo, uf, setUf,
     modalidade, setModalidade, modalidades, ordem, setOrdem, temNotas, semCursos, buscando, buscou, linhas, totalDeOfertas,
-    aberto, abrirHistorico, historico, anuais, acertos, hoje, comparar, hrefInteresses,
+    aberto, abrirHistorico, historico, anuais, acertos, hoje, comparar, hrefInteresses, coordenadas,
   } = p;
+  const alfinetes = useMemo(
+    () => (coordenadas ? alfinetesDasLinhas(linhas, coordenadas, rotuloDoPino) : []),
+    [linhas, coordenadas],
+  );
   return (
 
     <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 md:py-10">
@@ -290,6 +310,16 @@ export function MeuSisuView(p: MeuSisuViewProps) {
         </ul>
         {totalDeOfertas === LIMITE_DE_RESULTADOS && <p className="text-xs text-slate-500">Mostrando os primeiros {LIMITE_DE_RESULTADOS}. Refine a busca para ver outros.</p>}
       </section>
+
+      {alfinetes.length > 0 && (
+        <section aria-labelledby="onde-ficam" className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
+          <h2 id="onde-ficam" className="text-xl md:text-2xl font-black italic text-slate-900">Onde ficam</h2>
+          <p className="text-sm text-slate-700">
+            Cada alfinete é uma cidade, com os cursos da lista acima. A cor é a melhor faixa entre os cursos dela. Sem nota oficial, a faixa é estimativa pelos seus acertos.
+          </p>
+          <MapaDeUniversidades alfinetes={alfinetes} />
+        </section>
+      )}
 
       <div id="comparar">
         <ComparadorDeCursos linhas={comparar.linhas} modalidade={modalidade} anuais={anuais} remover={comparar.remover} limpar={comparar.limpar} />

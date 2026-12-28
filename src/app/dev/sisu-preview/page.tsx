@@ -12,6 +12,7 @@
 import { notFound, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { MeuSisuView, formularioVazio, minimosDe, pesosDe, type CorteAtual, type LinhaDoCurso, type Oferta } from "@/components/sisu/MeuSisuView";
+import { useCoordenadasDosMunicipios } from "@/components/sisu/useCoordenadasDosMunicipios";
 import { estimarNotas, estimativaParaCurso, infoDeAcertosDoForm, type ModoDeAcertos, type TabelaDeAcertos } from "@/lib/sisu-estimativa";
 import { AREAS, hojeEmBrasilia, melhorEdicao, notaValida, palavrasDaBusca, situacao, type Area, type NotasDoAno, type Notas, type PontoAnual, type PontoDoCorte } from "@/lib/sisu";
 
@@ -50,6 +51,7 @@ const NOTAS_DE_EXEMPLO: NotasDoAno[] = [{ ano: 2025, notas: { ling: 640, ch: 700
 const paraForm = (n: Notas) => Object.fromEntries(AREAS.map((a) => [a, String(n[a]).replace(".", ",")])) as Record<Area, string>;
 
 function Previa() {
+  const coordenadas = useCoordenadasDosMunicipios();
   const parametros = useSearchParams();
   const tela = parametros.get("tela") ?? "notas";
   const hoje = parametros.get("hoje") ?? hojeEmBrasilia();
@@ -129,7 +131,7 @@ function Previa() {
       ordem={ordem} setOrdem={setOrdem} temNotas={salvas.length > 0 || estimativa !== null} semCursos={tela === "sem-cursos"}
       buscando={false} buscou linhas={tela === "sem-cursos" ? [] : linhas} totalDeOfertas={ofertas.length}
       aberto={aberto} abrirHistorico={(id) => setAberto((a) => (a === id ? null : id))} historico={historico} anuais={anuais}
-      hoje={hoje} hrefInteresses="/dev/interesses-preview"
+      hoje={hoje} hrefInteresses="/dev/interesses-preview" coordenadas={coordenadas}
       comparar={{
         ids, linhas: linhas.filter((l) => ids.includes(l.o.id)),
         alternar: (id) => setIds((l) => (l.includes(id) ? l.filter((x) => x !== id) : l.length < 2 ? [...l, id] : l)),

@@ -15,6 +15,7 @@ import {
 import {
   LIMITE_DE_RESULTADOS, MeuSisuView, formularioVazio, minimosDe, pesosDe, type CorteAtual, type LinhaDoCurso, type Oferta,
 } from "@/components/sisu/MeuSisuView";
+import { useCoordenadasDosMunicipios } from "@/components/sisu/useCoordenadasDosMunicipios";
 
 /**
  * Meu SISU: o aluno digita as notas do ENEM, acha o curso e vê onde a nota dele
@@ -27,6 +28,7 @@ import {
 const COLUNAS = "id, codigo, instituicao, sigla, uf, municipio, curso, grau, turno, peso_ling, peso_ch, peso_cn, peso_mat, peso_red, bonus_pct, min_ling, min_ch, min_cn, min_mat, min_red, fonte, coletado_em, pesos_de_edicao";
 
 export default function MeuSisuPage() {
+  const coordenadas = useCoordenadasDosMunicipios();
   const { user } = useAuth();
   const { toast } = useToast();
 
@@ -276,7 +278,7 @@ export default function MeuSisuPage() {
       ordem={ordem} setOrdem={setOrdem} temNotas={temNotas} semCursos={semCursos}
       buscando={buscando} buscou={buscou} linhas={linhas} totalDeOfertas={ofertas.length}
       aberto={aberto} abrirHistorico={abrirHistorico} historico={historico} anuais={anuais}
-      hoje={hoje} hrefInteresses="/dashboard/student/sisu/interesses"
+      hoje={hoje} hrefInteresses="/dashboard/student/sisu/interesses" coordenadas={coordenadas}
       comparar={{
         ids: escolhidas.map((e) => e.o.id), alternar: alternarComparacao, linhas: linhasComparadas,
         remover: (id) => setEscolhidas((l) => l.filter((e) => e.o.id !== id)), limpar: () => setEscolhidas([]),
