@@ -54,9 +54,9 @@ const studentItems: NavItem[] = [
       { icon: FilePenLine, label: "Treinar Redação",       href: "/dashboard/student/essays",      id: "nav-essays" },
       { icon: Layers,      label: "Flash Cards 🧠",         href: "/dashboard/student/flashcards",  id: "nav-flashcards" },
       { icon: BarChart3,   label: "Meu Desempenho",        href: "/dashboard/student/performance", id: "nav-performance" },
-      { icon: GraduationCap, label: "Meu SISU",            href: "/dashboard/student/sisu",        id: "nav-student-sisu" },
     ],
   },
+  { icon: GraduationCap, label: "Meu SISU", href: "/dashboard/student/sisu", id: "nav-student-sisu" },
   {
     icon: NotebookPen, label: "Meu Caderno", id: "nav-caderno",
     children: [
