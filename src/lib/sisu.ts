@@ -548,3 +548,61 @@ export function textoDoPrazo(p: Prazo, hoje: string): string {
   }
   return dias === 1 ? "Foi ontem" : `Já passou (há ${dia(dias)})`;
 }
+
+/* ─── região e busca por curso ─── */
+
+/** As cinco regiões do IBGE, com os estados de cada uma. */
+export const REGIOES: Record<string, string[]> = {
+  Norte: ["AC", "AP", "AM", "PA", "RO", "RR", "TO"],
+  Nordeste: ["AL", "BA", "CE", "MA", "PB", "PE", "PI", "RN", "SE"],
+  "Centro-Oeste": ["DF", "GO", "MT", "MS"],
+  Sudeste: ["ES", "MG", "RJ", "SP"],
+  Sul: ["PR", "RS", "SC"],
+};
+
+/** Estados de uma região ("" ou desconhecida = todos os estados da lista). */
+export function ufsDaRegiao(regiao: string): string[] {
+  return REGIOES[regiao] ?? Object.values(REGIOES).flat();
+}
+
+export function regiaoDaUf(uf: string | null | undefined): string | null {
+  if (!uf) return null;
+  for (const [r, ufs] of Object.entries(REGIOES)) if (ufs.includes(uf)) return r;
+  return null;
+}
+
+/**
+ * A oferta casa com o que o aluno digitou? Cada palavra precisa aparecer no texto de busca da oferta
+ * (o mesmo critério `ilike` do servidor). Sem palavras, casa com tudo.
+ */
+export function casaComABusca(busca: string | null | undefined, termo: string): boolean {
+  const palavras = palavrasDaBusca(termo);
+  if (!palavras.length) return true;
+  const alvo = busca ?? "";
+  return palavras.every((p) => alvo.includes(p));
+}
+
+/**
+ * Sugestões de nome de curso enquanto o aluno digita (sem precisar acertar a grafia). Cada palavra
+ * digitada precisa começar uma palavra do nome ("eng sof" acha "Engenharia de Software").
+ * Quem começa pela palavra digitada vem primeiro; depois, em ordem alfabética. Sem repetir.
+ */
+export function sugestoesDeCurso(nomes: string[], termo: string, limite = 8): string[] {
+  const palavras = palavrasDaBusca(termo);
+  if (!palavras.length) return [];
+  const pontuados: { nome: string; pontos: number }[] = [];
+  const vistos = new Set<string>();
+  for (const nome of nomes) {
+    if (vistos.has(nome)) continue;
+    const palavrasDoNome = textoDeBusca(nome).split(" ");
+    const casa = palavras.every((p) => palavrasDoNome.some((w) => w.startsWith(p)));
+    if (!casa) continue;
+    vistos.add(nome);
+    const primeiraComeca = palavrasDoNome[0]?.startsWith(palavras[0]) ? 1 : 0;
+    pontuados.push({ nome, pontos: primeiraComeca });
+  }
+  return pontuados
+    .sort((a, b) => b.pontos - a.pontos || a.nome.localeCompare(b.nome, "pt-BR"))
+    .slice(0, limite)
+    .map((p) => p.nome);
+}

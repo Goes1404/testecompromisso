@@ -7,6 +7,8 @@ import type { FaixaDeNota, SituacaoDaEstimativa } from "@/lib/sisu-estimativa";
 export interface Oferta {
   id: string; codigo: string; instituicao: string; sigla: string | null; uf: string | null; municipio: string | null;
   curso: string; grau: string | null; turno: string | null;
+  /** Texto de busca da oferta (minúsculo, sem acento). Usado pelo mapa para casar com a pesquisa. */
+  busca?: string | null;
   peso_ling: number; peso_ch: number; peso_cn: number; peso_mat: number; peso_red: number; bonus_pct: number;
   min_ling: number | null; min_ch: number | null; min_cn: number | null; min_mat: number | null; min_red: number | null;
   /** Procedência (opcional: só existe quando a planilha trouxe). */

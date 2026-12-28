@@ -6,7 +6,7 @@ import { AlertTriangle, ChevronDown, Compass, GraduationCap, Info, Loader2, Save
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  ANOS_DE_ENEM, AREAS, EDICAO_ATUAL, ROTULO_DA_AREA, ehDeEdicaoAnterior, notaValida, rotuloDaData, rotuloDaModalidade, variacaoDoCorte,
+  ANOS_DE_ENEM, AREAS, EDICAO_ATUAL, REGIOES, ROTULO_DA_AREA, ehDeEdicaoAnterior, notaValida, rotuloDaData, rotuloDaModalidade, ufsDaRegiao, variacaoDoCorte,
   type Area, type Faixa, type Minimos, type NotasDoAno, type Pesos, type PontoAnual, type PontoDoCorte,
 } from "@/lib/sisu";
 import { TendenciaDeAnos } from "./TendenciaDeAnos";
@@ -54,8 +54,17 @@ export interface MeuSisuViewProps {
   ordem: "nome" | "chance"; setOrdem: (v: "nome" | "chance") => void;
   temNotas: boolean; semCursos: boolean; buscando: boolean; buscou: boolean;
   linhas: LinhaDoCurso[];
-  /** Todas as universidades da edição, na modalidade escolhida (mapa e "onde posso entrar"). */
-  universidades: LinhaDoCurso[];
+  /** Universidades que o mapa mostra: as da pesquisa (curso, região, estado) ou todas, na modalidade escolhida. */
+  noMapa: LinhaDoCurso[];
+  /** Há pesquisa ativa (curso, palavras, região ou estado): o mapa muda o título. */
+  pesquisaAtiva: boolean;
+  /** Região escolhida ("" = todas). */
+  regiao: string; setRegiao: (r: string) => void;
+  /** Nomes de curso que casam com o que o aluno está digitando. */
+  sugestoesCurso: string[];
+  escolherCurso: (nome: string) => void;
+  /** Curso escolhido na lista (filtra pelo nome exato). */
+  cursoExato: string | null; limparCurso: () => void;
   totalDeOfertas: number;
   aberto: string | null; abrirHistorico: (ofertaId: string) => void; historico: Record<string, PontoDoCorte[]>;
   /** Corte final de cada edição, por curso e modalidade (mesma chave de `historico`). */
@@ -79,7 +88,8 @@ const rotuloDoPino = (faixa: FaixaOuDepende, origem: Origem): string =>
 export function MeuSisuView(p: MeuSisuViewProps) {
   const {
     anoAberto, setAnoAberto, formAtual, mudarNota, salvas, salvando, salvar, limpar, termo, setTermo, uf, setUf,
-    modalidade, setModalidade, modalidades, ordem, setOrdem, temNotas, semCursos, buscando, buscou, linhas, universidades, totalDeOfertas,
+    modalidade, setModalidade, modalidades, ordem, setOrdem, temNotas, semCursos, buscando, buscou, linhas, noMapa, pesquisaAtiva, totalDeOfertas,
+    regiao, setRegiao, sugestoesCurso, escolherCurso, cursoExato, limparCurso,
     aberto, abrirHistorico, historico, anuais, acertos, hoje, comparar, hrefInteresses, coordenadas,
   } = p;
   // "Nota oficial" ou "Estimativa": um botão troca o que aparece em todos os cursos (nunca as duas juntas).
@@ -87,8 +97,8 @@ export function MeuSisuView(p: MeuSisuViewProps) {
   // Notas: o cartão alterna entre "Já tenho a nota" e "Ainda não tenho a nota" (estimativa pelos acertos).
   const [fonte, setFonte] = useState<"notas" | "acertos">("notas");
   const alfinetes = useMemo(
-    () => (coordenadas ? alfinetesDasLinhas(universidades, coordenadas, rotuloDoPino) : []),
-    [universidades, coordenadas],
+    () => (coordenadas ? alfinetesDasLinhas(noMapa, coordenadas, rotuloDoPino) : []),
+    [noMapa, coordenadas],
   );
   return (
 
@@ -112,10 +122,19 @@ export function MeuSisuView(p: MeuSisuViewProps) {
 
       {alfinetes.length > 0 && (
         <section aria-labelledby="onde-ficam" className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
-          <h2 id="onde-ficam" className="text-xl md:text-2xl font-black italic text-slate-900">Onde ficam as universidades</h2>
+          <h2 id="onde-ficam" className="text-xl md:text-2xl font-black italic text-slate-900">
+            {pesquisaAtiva ? "Onde ficam os cursos que você pesquisou" : "Onde ficam as universidades"}
+          </h2>
           <p className="text-sm text-slate-700">
-            Cada alfinete é uma cidade. A cor é a melhor faixa entre os cursos dela, no modo escolhido abaixo.
+            {pesquisaAtiva ? `${alfinetes.length} ${alfinetes.length === 1 ? "cidade" : "cidades"} com esse curso na pesquisa. ` : "Cada alfinete é uma cidade. "}
+            A cor é a melhor faixa entre os cursos dela, na nota que você salvou.
           </p>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold text-slate-700" aria-label="Legenda do mapa">
+            <li className="flex items-center gap-1.5"><span className="flex gap-0.5"><span className="h-3 w-3 rounded-full bg-blue-700" aria-hidden /><span className="h-3 w-3 rounded-full bg-sky-600" aria-hidden /></span>Você passa</li>
+            <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-violet-600" aria-hidden />Depende da escala</li>
+            <li className="flex items-center gap-1.5"><span className="flex gap-0.5"><span className="h-3 w-3 rounded-full bg-orange-700" aria-hidden /><span className="h-3 w-3 rounded-full bg-slate-800" aria-hidden /></span>Não passa agora</li>
+            <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-slate-500" aria-hidden />Sem corte ainda</li>
+          </ul>
           <MapaDeUniversidades alfinetes={alfinetes} />
         </section>
       )}
@@ -193,15 +212,41 @@ export function MeuSisuView(p: MeuSisuViewProps) {
       {/* Busca */}
       <section className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
         <h2 className="text-xl md:text-2xl font-black italic text-slate-900">Buscar curso</h2>
-        <div className="flex flex-col sm:flex-row gap-2">
-          <div className="relative flex-1">
+        <div className="space-y-2">
+          <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <Input value={termo} onChange={(e) => setTermo(e.target.value)} placeholder="Curso ou universidade (ex.: medicina usp)" className="h-11 pl-9" />
+            <Input
+              value={termo} onChange={(e) => setTermo(e.target.value)} placeholder="Digite o curso ou a universidade (ex.: eng, medicina usp)"
+              className="h-11 pl-9" aria-label="Curso ou universidade" autoComplete="off"
+            />
+            {sugestoesCurso.length > 0 && (
+              <ul role="listbox" aria-label="Cursos encontrados" className="absolute left-0 right-0 top-full z-20 mt-1 max-h-72 overflow-auto rounded-2xl border border-slate-200 bg-white p-1 shadow-xl">
+                {sugestoesCurso.map((nome) => (
+                  <li key={nome} role="option" aria-selected={false}>
+                    <button type="button" onClick={() => escolherCurso(nome)} className="w-full rounded-xl px-3 py-2 text-left text-sm font-bold text-slate-800 hover:bg-orange-50">
+                      {nome}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-          <select value={uf} onChange={(e) => setUf(e.target.value)} aria-label="Estado" className="h-11 rounded-md border border-input bg-background px-3 text-sm">
-            <option value="">Todos os estados</option>
-            {UFS.map((u) => <option key={u} value={u}>{u}</option>)}
-          </select>
+          {cursoExato && (
+            <p className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
+              Curso escolhido: <span className="rounded-full bg-orange-100 px-3 py-1 font-black text-orange-900">{cursoExato}</span>
+              <button type="button" onClick={limparCurso} className="font-bold text-slate-600 underline">Limpar</button>
+            </p>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            <select value={regiao} onChange={(e) => setRegiao(e.target.value)} aria-label="Região" className="h-11 rounded-md border border-input bg-background px-3 text-sm">
+              <option value="">Todas as regiões</option>
+              {Object.keys(REGIOES).map((r) => <option key={r} value={r}>{r}</option>)}
+            </select>
+            <select value={uf} onChange={(e) => setUf(e.target.value)} aria-label="Estado" className="h-11 rounded-md border border-input bg-background px-3 text-sm">
+              <option value="">Todos os estados</option>
+              {(regiao ? ufsDaRegiao(regiao) : UFS).map((u) => <option key={u} value={u}>{u}</option>)}
+            </select>
+          </div>
         </div>
         <div className="flex flex-col sm:flex-row gap-3 sm:gap-2 text-sm">
           <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 text-slate-700 min-w-0">

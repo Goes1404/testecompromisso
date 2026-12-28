@@ -11,6 +11,7 @@
  */
 import { notFound, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
+import { sugestoesDeCurso } from "@/lib/sisu";
 import { MeuSisuView, formularioVazio, minimosDe, pesosDe, type CorteAtual, type LinhaDoCurso, type Oferta } from "@/components/sisu/MeuSisuView";
 import { useCoordenadasDosMunicipios } from "@/components/sisu/useCoordenadasDosMunicipios";
 import { estimarNotas, estimativaParaCurso, infoDeAcertosDoForm, type ModoDeAcertos, type TabelaDeAcertos } from "@/lib/sisu-estimativa";
@@ -62,6 +63,7 @@ function Previa() {
   const [salvas, setSalvas] = useState<NotasDoAno[]>(tela === "notas" || tela === "comparar" ? NOTAS_DE_EXEMPLO : []);
   const [termo, setTermo] = useState(tela === "sem-cursos" ? "" : "");
   const [uf, setUf] = useState("SP");
+  const [regiao, setRegiao] = useState("");
   const [modalidade, setModalidade] = useState("AC");
   const [ordem, setOrdem] = useState<"nome" | "chance">("nome");
   const [aberto, setAberto] = useState<string | null>(null);
@@ -129,7 +131,8 @@ function Previa() {
       termo={termo} setTermo={setTermo} uf={uf} setUf={setUf}
       modalidade={modalidade} setModalidade={setModalidade} modalidades={modalidades}
       ordem={ordem} setOrdem={setOrdem} temNotas={salvas.length > 0 || estimativa !== null} semCursos={tela === "sem-cursos"}
-      buscando={false} buscou linhas={tela === "sem-cursos" ? [] : linhas} universidades={tela === "sem-cursos" ? [] : linhas} totalDeOfertas={ofertas.length}
+      buscando={false} buscou linhas={tela === "sem-cursos" ? [] : linhas} noMapa={tela === "sem-cursos" ? [] : linhas} pesquisaAtiva={false} totalDeOfertas={ofertas.length}
+      regiao={regiao} setRegiao={setRegiao} sugestoesCurso={sugestoesDeCurso(linhas.map((l) => l.o.curso), termo)} escolherCurso={() => {}} cursoExato={null} limparCurso={() => {}}
       aberto={aberto} abrirHistorico={(id) => setAberto((a) => (a === id ? null : id))} historico={historico} anuais={anuais}
       hoje={hoje} hrefInteresses="/dev/interesses-preview" coordenadas={coordenadas}
       comparar={{

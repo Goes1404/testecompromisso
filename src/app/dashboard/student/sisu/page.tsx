@@ -5,7 +5,7 @@ import { supabase } from "@/app/lib/supabase";
 import { useAuth } from "@/lib/AuthProvider";
 import { useToast } from "@/hooks/use-toast";
 import {
-  ANOS_DE_ENEM, AREAS, EDICAO_ATUAL, ROTULO_DA_AREA, hojeEmBrasilia, melhorEdicao, notaValida, palavrasDaBusca, situacao,
+  ANOS_DE_ENEM, AREAS, EDICAO_ATUAL, ROTULO_DA_AREA, hojeEmBrasilia, melhorEdicao, notaValida, palavrasDaBusca, situacao, casaComABusca, sugestoesDeCurso, ufsDaRegiao,
   type Area, type Notas, type NotasDoAno, type PontoAnual, type PontoDoCorte,
 } from "@/lib/sisu";
 import {
@@ -26,7 +26,7 @@ import { carregarTudo } from "@/lib/carregar-tudo";
  * O desenho está em `components/sisu/MeuSisuView.tsx` (só props); aqui só busca e grava.
  */
 
-const COLUNAS = "id, codigo, instituicao, sigla, uf, municipio, curso, grau, turno, peso_ling, peso_ch, peso_cn, peso_mat, peso_red, bonus_pct, min_ling, min_ch, min_cn, min_mat, min_red, fonte, coletado_em, pesos_de_edicao";
+const COLUNAS = "id, codigo, busca, instituicao, sigla, uf, municipio, curso, grau, turno, peso_ling, peso_ch, peso_cn, peso_mat, peso_red, bonus_pct, min_ling, min_ch, min_cn, min_mat, min_red, fonte, coletado_em, pesos_de_edicao";
 
 export default function MeuSisuPage() {
   const coordenadas = useCoordenadasDosMunicipios();
@@ -150,8 +150,18 @@ export default function MeuSisuPage() {
   }, [tabela, acertosSalvos, temNotaOficial]);
 
   /* ─── busca ─── */
-  const [termo, setTermo] = useState("");
-  const [uf, setUf] = useState("");
+  const [termo, setTermoBruto] = useState("");
+  const [uf, setUfBruto] = useState("");
+  const [regiao, setRegiaoBruta] = useState("");
+  /** Curso escolhido na lista de sugestões: filtra pelo nome exato, não pelas palavras digitadas. */
+  const [cursoExato, setCursoExato] = useState<string | null>(null);
+  // Digitar ou trocar o estado tira o curso escolhido; trocar a região tira o estado se ele não está nela.
+  const setTermo = useCallback((v: string) => { setTermoBruto(v); setCursoExato(null); }, []);
+  const setUf = useCallback((v: string) => setUfBruto(v), []);
+  const setRegiao = useCallback((r: string) => {
+    setRegiaoBruta(r);
+    setUfBruto((atual) => (atual && r && !ufsDaRegiao(r).includes(atual) ? "" : atual));
+  }, []);
   const [ofertas, setOfertas] = useState<Oferta[]>([]);
   const [cortes, setCortes] = useState<CorteAtual[]>([]);
   const [buscando, setBuscando] = useState(false);
@@ -173,15 +183,17 @@ export default function MeuSisuPage() {
     });
   }, []);
 
-  const buscar = useCallback(async (t: string, estado: string) => {
-    const palavras = palavrasDaBusca(t);
-    if (!palavras.length && !estado) { setOfertas([]); setCortes([]); setBuscou(false); return; }
+  const buscar = useCallback(async (t: string, estado: string, reg: string, exato: string | null) => {
+    const palavras = exato ? [] : palavrasDaBusca(t);
+    if (!palavras.length && !estado && !reg && !exato) { setOfertas([]); setCortes([]); setBuscou(false); return; }
     const meu = ++pedido.current;
     setBuscando(true);
     // As palavras já saem só com letras e números: nada de `%`, vírgula ou parêntese entra no filtro.
     let q = supabase.from("sisu_ofertas").select(COLUNAS).eq("edicao", EDICAO_ATUAL);
+    if (exato) q = q.eq("curso", exato);
     for (const p of palavras) q = q.ilike("busca", `%${p}%`);
     if (estado) q = q.eq("uf", estado);
+    else if (reg) q = q.in("uf", ufsDaRegiao(reg));
     const { data, error } = await q.order("curso").order("instituicao").limit(LIMITE_DE_RESULTADOS);
     if (meu !== pedido.current) return;
     if (error) { setBuscando(false); toast({ title: "A busca falhou", description: "Tente de novo em instantes.", variant: "destructive" }); return; }
@@ -199,9 +211,9 @@ export default function MeuSisuPage() {
   }, [toast]);
 
   useEffect(() => {
-    const id = setTimeout(() => { void buscar(termo, uf); }, 350);
+    const id = setTimeout(() => { void buscar(termo, uf, regiao, cursoExato); }, 350);
     return () => clearTimeout(id);
-  }, [termo, uf, buscar]);
+  }, [termo, uf, regiao, cursoExato, buscar]);
 
   const modalidades = useMemo(() => {
     const todas = new Set<string>(["AC", ...cortes.map((c) => c.modalidade)]);
@@ -294,6 +306,24 @@ export default function MeuSisuPage() {
     return todas.map((o) => montarLinha(o, cortePor.get(o.id) ?? null));
   }, [todas, cortesTodos, montarLinha]);
 
+  // Sugestões de nome de curso enquanto o aluno digita (sem precisar acertar a grafia).
+  const nomesDeCurso = useMemo(() => [...new Set(todas.map((o) => o.curso))], [todas]);
+  const sugestoesCurso = useMemo(() => (cursoExato ? [] : sugestoesDeCurso(nomesDeCurso, termo)), [nomesDeCurso, termo, cursoExato]);
+  const escolherCurso = useCallback((nome: string) => { setCursoExato(nome); setTermoBruto(nome); }, []);
+  const limparCurso = useCallback(() => { setCursoExato(null); setTermoBruto(""); }, []);
+
+  // O mapa acompanha a pesquisa: só as universidades do curso/região/estado escolhidos.
+  // Sem pesquisa, mostra todas. A cor de cada cidade vem da nota do aluno (ver `alfinetesDasLinhas`).
+  const pesquisaAtiva = !!(cursoExato || palavrasDaBusca(termo).length || uf || regiao);
+  const noMapa = useMemo(() => {
+    if (!pesquisaAtiva) return universidades;
+    return universidades.filter((l) =>
+      (cursoExato ? l.o.curso === cursoExato : casaComABusca(l.o.busca, termo)) &&
+      (!uf || l.o.uf === uf) &&
+      (!regiao || ufsDaRegiao(regiao).includes(l.o.uf ?? "")),
+    );
+  }, [universidades, pesquisaAtiva, cursoExato, termo, uf, regiao]);
+
   const temNotas = salvas.length > 0 || estimativa !== null;
   const hoje = hojeEmBrasilia();
 
@@ -304,7 +334,8 @@ export default function MeuSisuPage() {
       termo={termo} setTermo={setTermo} uf={uf} setUf={setUf}
       modalidade={modalidade} setModalidade={setModalidade} modalidades={modalidades}
       ordem={ordem} setOrdem={setOrdem} temNotas={temNotas} semCursos={semCursos}
-      buscando={buscando} buscou={buscou} linhas={linhas} universidades={universidades} totalDeOfertas={ofertas.length}
+      buscando={buscando} buscou={buscou} linhas={linhas} noMapa={noMapa} pesquisaAtiva={pesquisaAtiva} totalDeOfertas={ofertas.length}
+      regiao={regiao} setRegiao={setRegiao} sugestoesCurso={sugestoesCurso} escolherCurso={escolherCurso} cursoExato={cursoExato} limparCurso={limparCurso}
       aberto={aberto} abrirHistorico={abrirHistorico} historico={historico} anuais={anuais}
       hoje={hoje} hrefInteresses="/dashboard/student/sisu/interesses" coordenadas={coordenadas}
       comparar={{

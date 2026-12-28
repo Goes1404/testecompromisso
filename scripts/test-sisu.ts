@@ -13,6 +13,7 @@ import {
   textoDeBusca, palavrasDaBusca, modalidadeNormalizada, lerOfertas, lerCortes, rotuloDaData, ehDeEdicaoAnterior, ehDataISO,
   hojeEmBrasilia, MODELO_DE_OFERTAS, MODELO_DE_CORTES, lerCortesAnuais, tendenciaDoCorte, MODELO_DE_CORTES_ANUAIS,
   caminhosParaOCorte, tipoDaPlanilha, colunasDaPlanilha, ORDEM_DE_ENVIO, estadoDoPrazo, textoDoPrazo, PRAZOS_DO_SISU, type Notas, type Pesos, type Minimos,
+  casaComABusca, regiaoDaUf, REGIOES, sugestoesDeCurso, ufsDaRegiao,
 } from "../src/lib/sisu";
 
 let falhas = 0;
@@ -243,6 +244,31 @@ eq("cursos sem as colunas continuam valendo", lerOfertas(MODELO_DE_OFERTAS, "202
   eq("colunas normalizadas (alias)", colunasDaPlanilha("Código do curso;Nota de corte")[0], "codigo");
   eq("ordem de envio: cursos, depois cortes do dia, depois anuais",
     (["cortes_anuais", "ofertas", "cortes"] as const).slice().sort((a, b) => ORDEM_DE_ENVIO[a] - ORDEM_DE_ENVIO[b]), ["ofertas", "cortes", "cortes_anuais"]);
+}
+
+/* ─── região, sugestões de curso e busca do mapa ─── */
+{
+  const todas = Object.values(REGIOES).flat();
+  eq("as cinco regiões cobrem os 27 estados, sem repetir", [todas.length, new Set(todas).size], [27, 27]);
+  eq("região de SP e de AM", [regiaoDaUf("SP"), regiaoDaUf("AM")], ["Sudeste", "Norte"]);
+  eq("estado desconhecido não tem região", regiaoDaUf("XX"), null);
+  eq("região vazia = todos os estados", ufsDaRegiao("").length, 27);
+  eq("região do Sul tem 3 estados", ufsDaRegiao("Sul"), ["PR", "RS", "SC"]);
+}
+{
+  const nomes = ["Engenharia de Software", "Engenharia Civil", "Direito", "Engenharia de Software", "Enfermagem"];
+  eq("digitar só o começo acha o curso", sugestoesDeCurso(nomes, "eng"), ["Engenharia Civil", "Engenharia de Software"]);
+  eq("palavras fora de ordem e pela metade", sugestoesDeCurso(nomes, "sof eng"), ["Engenharia de Software"]);
+  eq("sem repetir o mesmo nome", sugestoesDeCurso(nomes, "software"), ["Engenharia de Software"]);
+  eq("termo de uma letra não sugere nada", sugestoesDeCurso(nomes, "e"), []);
+  eq("acento não atrapalha", sugestoesDeCurso(["Psicologia"], "psicolog"), ["Psicologia"]);
+  eq("limite de sugestões", sugestoesDeCurso(Array.from({ length: 20 }, (_, i) => `Curso ${i}`), "curso", 8).length, 8);
+}
+{
+  eq("busca vazia casa com tudo", casaComABusca("engenharia civil", ""), true);
+  eq("palavras da busca precisam estar no texto", casaComABusca("engenharia de software ufabc", "software ufabc"), true);
+  eq("uma palavra que falta derruba a oferta", casaComABusca("engenharia civil", "civil direito"), false);
+  eq("oferta sem texto de busca não casa", casaComABusca(null, "engenharia"), false);
 }
 
 console.log(falhas === 0 ? "\nTODOS OS TESTES PASSARAM" : `\n${falhas} FALHA(S)`);
