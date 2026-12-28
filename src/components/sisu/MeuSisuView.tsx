@@ -11,6 +11,8 @@ import {
 } from "@/lib/sisu";
 import { TendenciaDeAnos } from "./TendenciaDeAnos";
 import type { Origem } from "./alfinetes";
+import { SugestaoParaMim } from "./SugestaoParaMim";
+import { montarSugestoes, ufsDasLinhas } from "@/lib/sugestao-curso";
 import { fmt, formularioVazio, minimosDe, pesosDe, procedenciaDoCurso, type CorteAtual, type EstimativaDoCurso, type LinhaDoCurso, type Oferta } from "./comum";
 export { fmt, formularioVazio, minimosDe, pesosDe };
 export type { CorteAtual, EstimativaDoCurso, LinhaDoCurso, Oferta };
@@ -97,6 +99,12 @@ export function MeuSisuView(p: MeuSisuViewProps) {
       .filter((l) => (modo === "oficial" ? l.melhor && ok(l.sit?.faixa) : l.estimada && ok(l.estimada.sit.faixa)) && l.corte)
       .sort((a, b) => (modo === "oficial" ? (b.sit?.diferenca ?? 0) - (a.sit?.diferenca ?? 0) : (b.estimada!.faixa.medio - b.corte!.nota_corte) - (a.estimada!.faixa.medio - a.corte!.nota_corte)));
   }, [universidades, modo]);
+  // Aba "Sugestão para mim": a regra mora em src/lib/sugestao-curso.ts; aqui só guardamos a aba e o estado escolhido.
+  const [abaDoEntrar, setAbaDoEntrar] = useState<"lista" | "sugestao">("lista");
+  const [ufSugestao, setUfSugestao] = useState("");
+  const sugestoes = useMemo(() => montarSugestoes(universidades, modo, ufSugestao || null), [universidades, modo, ufSugestao]);
+  const ufsComCurso = useMemo(() => ufsDasLinhas(universidades), [universidades]);
+  const semNotaOficial = modo === "oficial" && !universidades.some((l) => l.sit);
   return (
 
     <div className="mx-auto max-w-3xl space-y-6 rounded-[2.5rem] bg-gradient-to-br from-orange-100/80 via-white to-sky-100 px-4 py-6 md:px-6 md:py-10">
@@ -200,30 +208,49 @@ export function MeuSisuView(p: MeuSisuViewProps) {
       {temNotas && (
         <section aria-labelledby="pode-entrar" className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
           <h2 id="pode-entrar" className="text-xl md:text-2xl font-black italic text-slate-900">Onde você pode entrar</h2>
-          <p className="text-sm text-slate-700">
-            {modo === "oficial"
-              ? "Cursos em que a sua nota oficial está com folga ou dentro do corte."
-              : "Cursos em que a estimativa pelos seus acertos está com folga ou dentro do corte."}
-          </p>
-          {podeEntrar.length === 0 ? (
-            <p className="rounded-2xl bg-slate-50 p-4 text-sm text-slate-700">Nenhum curso com essa nota agora. Tente a outra opção acima ou confira a lista de busca.</p>
+          <div role="tablist" aria-label="Como ver os cursos" className="grid grid-cols-2 gap-2 rounded-[1.75rem] bg-slate-100 p-1.5">
+            {([["lista", "Todos os cursos"], ["sugestao", "Sugestão para mim"]] as const).map(([valor, rotulo]) => (
+              <button
+                key={valor} type="button" role="tab" aria-selected={abaDoEntrar === valor} onClick={() => setAbaDoEntrar(valor)}
+                className={`min-h-11 rounded-[1.25rem] px-3 py-2 text-sm font-black transition-colors ${abaDoEntrar === valor ? "bg-slate-900 text-white shadow" : "text-slate-700 hover:bg-slate-200"}`}
+              >
+                {rotulo}
+              </button>
+            ))}
+          </div>
+
+          {abaDoEntrar === "lista" ? (
+            <>
+              <p className="text-sm text-slate-700">
+                {modo === "oficial"
+                  ? "Cursos em que a sua nota oficial está com folga ou dentro do corte."
+                  : "Cursos em que a estimativa pelos seus acertos está com folga ou dentro do corte."}
+              </p>
+              {podeEntrar.length === 0 ? (
+                <p className="rounded-2xl bg-slate-50 p-4 text-sm text-slate-700">Nenhum curso com essa nota agora. Tente a outra opção acima ou confira a lista de busca.</p>
+              ) : (
+                <ul className="divide-y divide-slate-200">
+                  {podeEntrar.slice(0, 40).map((l) => (
+                    <li key={l.o.id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0">
+                        <p className="font-black leading-snug text-slate-900">{l.o.curso}</p>
+                        <p className="text-sm text-slate-600">{l.o.sigla ? `${l.o.sigla} · ` : ""}{l.o.instituicao} · {l.o.municipio}/{l.o.uf}</p>
+                      </div>
+                      <div className="flex shrink-0 gap-4 text-sm sm:text-right">
+                        <span>Corte <b className="text-slate-900">{fmt(l.corte!.nota_corte)}</b></span>
+                        <span>Sua nota <b className="text-slate-900">{fmt(modo === "oficial" ? l.melhor!.nota : l.estimada!.faixa.medio)}</b></span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {podeEntrar.length > 40 && <p className="text-xs text-slate-500">Mostrando 40 de {podeEntrar.length}. Refine pela busca abaixo.</p>}
+            </>
           ) : (
-            <ul className="divide-y divide-slate-200">
-              {podeEntrar.slice(0, 40).map((l) => (
-                <li key={l.o.id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <p className="font-black leading-snug text-slate-900">{l.o.curso}</p>
-                    <p className="text-sm text-slate-600">{l.o.sigla ? `${l.o.sigla} · ` : ""}{l.o.instituicao} · {l.o.municipio}/{l.o.uf}</p>
-                  </div>
-                  <div className="flex shrink-0 gap-4 text-sm sm:text-right">
-                    <span>Corte <b className="text-slate-900">{fmt(l.corte!.nota_corte)}</b></span>
-                    <span>Sua nota <b className="text-slate-900">{fmt(modo === "oficial" ? l.melhor!.nota : l.estimada!.faixa.medio)}</b></span>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <SugestaoParaMim
+              sugestoes={sugestoes} modo={modo} ufs={ufsComCurso} uf={ufSugestao} setUf={setUfSugestao} semNotaOficial={semNotaOficial}
+            />
           )}
-          {podeEntrar.length > 40 && <p className="text-xs text-slate-500">Mostrando 40 de {podeEntrar.length}. Refine pela busca abaixo.</p>}
         </section>
       )}
 
