@@ -3,6 +3,8 @@
 import { useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import "leaflet.markercluster";
+import "leaflet.markercluster/dist/MarkerCluster.css";
 import type { FaixaOuDepende } from "./SeloDaFaixa";
 
 /**
@@ -93,7 +95,18 @@ export function MapaDeUniversidades({ alfinetes, altura = 420 }: { alfinetes: Al
     // Canto inferior esquerdo: no direito, a caixa cortava o fim do texto no celular.
     L.control.attribution({ prefix: false, position: "bottomleft" }).addTo(mapa).addAttribution("© OpenStreetMap");
 
-    const camada = L.layerGroup().addTo(mapa);
+    // Cidades próximas viram um grupo com o número. Círculo claro com borda escura: não se
+    // confunde com nenhum alfinete de faixa, e nada de verde (a biblioteca vem verde por padrão).
+    const camada = L.markerClusterGroup({
+      maxClusterRadius: 40,
+      showCoverageOnHover: false,
+      iconCreateFunction: (grupo) => L.divIcon({
+        className: "",
+        html: `<span style="display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:9999px;background:#f8fafc;color:#0f172a;font:900 14px/1 system-ui,sans-serif;border:3px solid #334155;box-shadow:0 2px 6px rgba(15,23,42,.45)">${grupo.getChildCount()}</span>`,
+        iconSize: [34, 34],
+        iconAnchor: [17, 17],
+      }),
+    }).addTo(mapa);
     for (const a of alfinetes) {
       L.marker([a.lat, a.lon], { icon: alfinete(a.faixa), title: a.cidade, alt: `${a.cidade}: ${a.cursos.length} curso(s)` })
         .bindPopup(conteudoDoPopup(a), { maxWidth: 280 })
