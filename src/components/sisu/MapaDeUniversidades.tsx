@@ -87,11 +87,11 @@ export function MapaDeUniversidades({ alfinetes, altura = 420 }: { alfinetes: Al
   useEffect(() => {
     const el = elementoRef.current;
     if (!el) return;
-    const mapa = L.map(el, { scrollWheelZoom: false, attributionControl: true }).setView([-22.9, -47.5], 7);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 18,
-      attribution: "© <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a>",
-    }).addTo(mapa);
+    const mapa = L.map(el, { scrollWheelZoom: false, attributionControl: false }).setView([-22.9, -47.5], 7);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18 }).addTo(mapa);
+    // Crédito curto, sem o prefixo do Leaflet: no celular a frase longa cortava no canto.
+    // Canto inferior esquerdo: no direito, a caixa cortava o fim do texto no celular.
+    L.control.attribution({ prefix: false, position: "bottomleft" }).addTo(mapa).addAttribution("© OpenStreetMap");
 
     const camada = L.layerGroup().addTo(mapa);
     for (const a of alfinetes) {
