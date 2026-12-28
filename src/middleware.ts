@@ -22,6 +22,12 @@ function ehFalhaDeRede(err: unknown): boolean {
 }
 
 export async function middleware(request: NextRequest) {
+  // Prévias `/dev/*` (dados de exemplo) não existem em produção. Respondemos 404 aqui, antes de
+  // qualquer renderização: o status de uma página que já começou a ser enviada sai 200.
+  if (process.env.NODE_ENV === 'production' && request.nextUrl.pathname.startsWith('/dev/')) {
+    return new NextResponse('Not Found', { status: 404 });
+  }
+
   // Propagate or generate a correlation ID so every log entry for the same
   // request can be joined in any log aggregator (Datadog, Axiom, etc.)
   const requestId =
@@ -221,5 +227,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/dashboard/:path*', '/login'],
+  matcher: ['/dashboard/:path*', '/login', '/dev/:path*'],
 }
