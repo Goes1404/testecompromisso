@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { AlertTriangle, ChevronDown, Compass, GraduationCap, Info, Loader2, Save, Search, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -53,7 +53,10 @@ export interface MeuSisuViewProps {
   modalidade: string; setModalidade: (v: string) => void; modalidades: string[];
   ordem: "nome" | "chance"; setOrdem: (v: "nome" | "chance") => void;
   temNotas: boolean; semCursos: boolean; buscando: boolean; buscou: boolean;
-  linhas: LinhaDoCurso[]; totalDeOfertas: number;
+  linhas: LinhaDoCurso[];
+  /** Todas as universidades da edição, na modalidade escolhida (mapa e "onde posso entrar"). */
+  universidades: LinhaDoCurso[];
+  totalDeOfertas: number;
   aberto: string | null; abrirHistorico: (ofertaId: string) => void; historico: Record<string, PontoDoCorte[]>;
   /** Corte final de cada edição, por curso e modalidade (mesma chave de `historico`). */
   anuais: Record<string, PontoAnual[]>;
@@ -76,13 +79,22 @@ const rotuloDoPino = (faixa: FaixaOuDepende, origem: Origem): string =>
 export function MeuSisuView(p: MeuSisuViewProps) {
   const {
     anoAberto, setAnoAberto, formAtual, mudarNota, salvas, salvando, salvar, limpar, termo, setTermo, uf, setUf,
-    modalidade, setModalidade, modalidades, ordem, setOrdem, temNotas, semCursos, buscando, buscou, linhas, totalDeOfertas,
+    modalidade, setModalidade, modalidades, ordem, setOrdem, temNotas, semCursos, buscando, buscou, linhas, universidades, totalDeOfertas,
     aberto, abrirHistorico, historico, anuais, acertos, hoje, comparar, hrefInteresses, coordenadas,
   } = p;
+  // "Nota oficial" ou "Estimativa": um botão troca o que aparece em todos os cursos (nunca as duas juntas).
+  const [modo, setModo] = useState<"oficial" | "estimativa">("oficial");
   const alfinetes = useMemo(
-    () => (coordenadas ? alfinetesDasLinhas(linhas, coordenadas, rotuloDoPino) : []),
-    [linhas, coordenadas],
+    () => (coordenadas ? alfinetesDasLinhas(universidades, coordenadas, rotuloDoPino) : []),
+    [universidades, coordenadas],
   );
+  // Onde o aluno pode entrar: folga ou dentro do corte, no modo escolhido, com a nota de corte.
+  const podeEntrar = useMemo(() => {
+    const ok = (f: string | undefined) => f === "folga" || f === "dentro";
+    return universidades
+      .filter((l) => (modo === "oficial" ? l.melhor && ok(l.sit?.faixa) : l.estimada && ok(l.estimada.sit.faixa)) && l.corte)
+      .sort((a, b) => (modo === "oficial" ? (b.sit?.diferenca ?? 0) - (a.sit?.diferenca ?? 0) : (b.estimada!.faixa.medio - b.corte!.nota_corte) - (a.estimada!.faixa.medio - a.corte!.nota_corte)));
+  }, [universidades, modo]);
   return (
 
     <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 md:py-10">
@@ -102,6 +114,16 @@ export function MeuSisuView(p: MeuSisuViewProps) {
       </p>
 
       <PrazosDoSisu hoje={hoje} />
+
+      {alfinetes.length > 0 && (
+        <section aria-labelledby="onde-ficam" className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
+          <h2 id="onde-ficam" className="text-xl md:text-2xl font-black italic text-slate-900">Onde ficam as universidades</h2>
+          <p className="text-sm text-slate-700">
+            Cada alfinete é uma cidade. A cor é a melhor faixa entre os cursos dela, no modo escolhido abaixo.
+          </p>
+          <MapaDeUniversidades alfinetes={alfinetes} />
+        </section>
+      )}
 
       {/* Notas */}
       <section className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
@@ -146,6 +168,48 @@ export function MeuSisuView(p: MeuSisuViewProps) {
       </section>
 
       <AcertosEstimados {...acertos} />
+
+      {/* Modo: nota oficial ou estimativa (um botão, uma tela por vez) */}
+      <div role="group" aria-label="Qual nota mostrar" className="grid grid-cols-2 gap-2 rounded-[2rem] bg-white p-2 shadow-2xl">
+        {([["oficial", "Nota oficial"], ["estimativa", "Estimativa pelos acertos"]] as const).map(([valor, rotulo]) => (
+          <button
+            key={valor} type="button" aria-pressed={modo === valor} onClick={() => setModo(valor)}
+            className={`min-h-12 rounded-[1.5rem] px-3 py-2 text-sm font-black transition-colors ${modo === valor ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}
+          >
+            {rotulo}
+          </button>
+        ))}
+      </div>
+
+      {temNotas && (
+        <section aria-labelledby="pode-entrar" className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
+          <h2 id="pode-entrar" className="text-xl md:text-2xl font-black italic text-slate-900">Onde você pode entrar</h2>
+          <p className="text-sm text-slate-700">
+            {modo === "oficial"
+              ? "Cursos em que a sua nota oficial está com folga ou dentro do corte."
+              : "Cursos em que a estimativa pelos seus acertos está com folga ou dentro do corte."}
+          </p>
+          {podeEntrar.length === 0 ? (
+            <p className="rounded-2xl bg-slate-50 p-4 text-sm text-slate-700">Nenhum curso com essa nota agora. Tente a outra opção acima ou confira a lista de busca.</p>
+          ) : (
+            <ul className="divide-y divide-slate-200">
+              {podeEntrar.slice(0, 40).map((l) => (
+                <li key={l.o.id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <p className="font-black leading-snug text-slate-900">{l.o.curso}</p>
+                    <p className="text-sm text-slate-600">{l.o.sigla ? `${l.o.sigla} · ` : ""}{l.o.instituicao} · {l.o.municipio}/{l.o.uf}</p>
+                  </div>
+                  <div className="flex shrink-0 gap-4 text-sm sm:text-right">
+                    <span>Corte <b className="text-slate-900">{fmt(l.corte!.nota_corte)}</b></span>
+                    <span>Sua nota <b className="text-slate-900">{fmt(modo === "oficial" ? l.melhor!.nota : l.estimada!.faixa.medio)}</b></span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {podeEntrar.length > 40 && <p className="text-xs text-slate-500">Mostrando 40 de {podeEntrar.length}. Refine pela busca abaixo.</p>}
+        </section>
+      )}
 
       {/* Busca */}
       <section className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
@@ -207,7 +271,7 @@ export function MeuSisuView(p: MeuSisuViewProps) {
                 </div>
                 {procedenciaDoCurso(o).map((aviso) => <p key={aviso} className="text-xs text-slate-500">{aviso}</p>)}
 
-                {melhor && sit ? (
+                {modo === "oficial" && melhor && sit ? (
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <SeloDaFaixa faixa={sit.faixa} titulo={TITULO_DA_FAIXA[sit.faixa]} />
@@ -230,11 +294,13 @@ export function MeuSisuView(p: MeuSisuViewProps) {
                     )}
                   </div>
                 ) : (
-                  estimada ? null : <p className="text-sm text-slate-500">{temNotas ? "Não deu para calcular com os pesos deste curso." : "Salve suas notas, ou digite seus acertos, para ver a sua nota neste curso."}</p>
+                  modo === "oficial" && estimada ? (
+                    <p className="text-sm text-slate-600">Sem nota oficial para este curso ainda. <button type="button" onClick={() => setModo("estimativa")} className="font-black text-sky-800 underline">Ver a estimativa</button></p>
+                  ) : estimada ? null : <p className="text-sm text-slate-500">{temNotas ? "Não deu para calcular com os pesos deste curso." : "Salve suas notas, ou digite seus acertos, para ver a sua nota neste curso."}</p>
                 )}
 
 
-                {estimada && (
+                {modo === "estimativa" && estimada && (
                   <div className="space-y-2 rounded-2xl border border-dashed border-sky-300 bg-sky-50/50 p-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <SeloDaFaixa faixa={estimada.sit.faixa} titulo={TITULO_DA_ESTIMATIVA[estimada.sit.faixa]} />
@@ -310,16 +376,6 @@ export function MeuSisuView(p: MeuSisuViewProps) {
         </ul>
         {totalDeOfertas === LIMITE_DE_RESULTADOS && <p className="text-xs text-slate-500">Mostrando os primeiros {LIMITE_DE_RESULTADOS}. Refine a busca para ver outros.</p>}
       </section>
-
-      {alfinetes.length > 0 && (
-        <section aria-labelledby="onde-ficam" className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
-          <h2 id="onde-ficam" className="text-xl md:text-2xl font-black italic text-slate-900">Onde ficam</h2>
-          <p className="text-sm text-slate-700">
-            Cada alfinete é uma cidade, com os cursos da lista acima. A cor é a melhor faixa entre os cursos dela. Sem nota oficial, a faixa é estimativa pelos seus acertos.
-          </p>
-          <MapaDeUniversidades alfinetes={alfinetes} />
-        </section>
-      )}
 
       <div id="comparar">
         <ComparadorDeCursos linhas={comparar.linhas} modalidade={modalidade} anuais={anuais} remover={comparar.remover} limpar={comparar.limpar} />

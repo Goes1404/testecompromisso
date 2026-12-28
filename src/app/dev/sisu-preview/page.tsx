@@ -129,7 +129,7 @@ function Previa() {
       termo={termo} setTermo={setTermo} uf={uf} setUf={setUf}
       modalidade={modalidade} setModalidade={setModalidade} modalidades={modalidades}
       ordem={ordem} setOrdem={setOrdem} temNotas={salvas.length > 0 || estimativa !== null} semCursos={tela === "sem-cursos"}
-      buscando={false} buscou linhas={tela === "sem-cursos" ? [] : linhas} totalDeOfertas={ofertas.length}
+      buscando={false} buscou linhas={tela === "sem-cursos" ? [] : linhas} universidades={tela === "sem-cursos" ? [] : linhas} totalDeOfertas={ofertas.length}
       aberto={aberto} abrirHistorico={(id) => setAberto((a) => (a === id ? null : id))} historico={historico} anuais={anuais}
       hoje={hoje} hrefInteresses="/dev/interesses-preview" coordenadas={coordenadas}
       comparar={{

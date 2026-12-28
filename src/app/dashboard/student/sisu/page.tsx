@@ -16,6 +16,7 @@ import {
   LIMITE_DE_RESULTADOS, MeuSisuView, formularioVazio, minimosDe, pesosDe, type CorteAtual, type LinhaDoCurso, type Oferta,
 } from "@/components/sisu/MeuSisuView";
 import { useCoordenadasDosMunicipios } from "@/components/sisu/useCoordenadasDosMunicipios";
+import { carregarTudo } from "@/lib/carregar-tudo";
 
 /**
  * Meu SISU: o aluno digita as notas do ENEM, acha o curso e vê onde a nota dele
@@ -266,6 +267,33 @@ export default function MeuSisuPage() {
     [escolhidas, modalidade, montarLinha],
   );
 
+  /* Todas as universidades (mapa e "onde posso entrar"). A busca traz no máximo LIMITE_DE_RESULTADOS. */
+  const [todas, setTodas] = useState<Oferta[]>([]);
+  const [cortesTodos, setCortesTodos] = useState<CorteAtual[]>([]);
+  useEffect(() => {
+    let cancelado = false;
+    void (async () => {
+      const { data } = await carregarTudo<Oferta>((de, ate) =>
+        supabase.from("sisu_ofertas").select(COLUNAS).eq("edicao", EDICAO_ATUAL).order("id").range(de, ate));
+      if (!cancelado) setTodas(data);
+    })();
+    return () => { cancelado = true; };
+  }, []);
+  useEffect(() => {
+    let cancelado = false;
+    void (async () => {
+      const { data } = await carregarTudo<CorteAtual>((de, ate) =>
+        supabase.from("sisu_cortes_atuais").select("oferta_id, modalidade, data, nota_corte, vagas")
+          .eq("modalidade", modalidade).order("oferta_id").range(de, ate));
+      if (!cancelado) setCortesTodos(data.map((c) => ({ ...c, nota_corte: +c.nota_corte })));
+    })();
+    return () => { cancelado = true; };
+  }, [modalidade]);
+  const universidades = useMemo(() => {
+    const cortePor = new Map(cortesTodos.map((c) => [c.oferta_id, c]));
+    return todas.map((o) => montarLinha(o, cortePor.get(o.id) ?? null));
+  }, [todas, cortesTodos, montarLinha]);
+
   const temNotas = salvas.length > 0 || estimativa !== null;
   const hoje = hojeEmBrasilia();
 
@@ -276,7 +304,7 @@ export default function MeuSisuPage() {
       termo={termo} setTermo={setTermo} uf={uf} setUf={setUf}
       modalidade={modalidade} setModalidade={setModalidade} modalidades={modalidades}
       ordem={ordem} setOrdem={setOrdem} temNotas={temNotas} semCursos={semCursos}
-      buscando={buscando} buscou={buscou} linhas={linhas} totalDeOfertas={ofertas.length}
+      buscando={buscando} buscou={buscou} linhas={linhas} universidades={universidades} totalDeOfertas={ofertas.length}
       aberto={aberto} abrirHistorico={abrirHistorico} historico={historico} anuais={anuais}
       hoje={hoje} hrefInteresses="/dashboard/student/sisu/interesses" coordenadas={coordenadas}
       comparar={{
