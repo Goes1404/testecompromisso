@@ -84,6 +84,8 @@ export function MeuSisuView(p: MeuSisuViewProps) {
   } = p;
   // "Nota oficial" ou "Estimativa": um botão troca o que aparece em todos os cursos (nunca as duas juntas).
   const [modo, setModo] = useState<"oficial" | "estimativa">("oficial");
+  // Notas: o cartão alterna entre "Já tenho a nota" e "Ainda não tenho a nota" (estimativa pelos acertos).
+  const [fonte, setFonte] = useState<"notas" | "acertos">("notas");
   const alfinetes = useMemo(
     () => (coordenadas ? alfinetesDasLinhas(universidades, coordenadas, rotuloDoPino) : []),
     [universidades, coordenadas],
@@ -97,7 +99,7 @@ export function MeuSisuView(p: MeuSisuViewProps) {
   }, [universidades, modo]);
   return (
 
-    <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 md:py-10">
+    <div className="mx-auto max-w-3xl space-y-6 rounded-[2.5rem] bg-gradient-to-br from-orange-100/80 via-white to-sky-100 px-4 py-6 md:px-6 md:py-10">
       <header className="space-y-2">
         <h1 className="flex items-center gap-3 text-3xl font-black italic text-slate-900 md:text-4xl">
           <GraduationCap className="h-8 w-8 shrink-0 text-orange-500" aria-hidden /> Meu SISU {EDICAO_ATUAL}
@@ -125,9 +127,23 @@ export function MeuSisuView(p: MeuSisuViewProps) {
         </section>
       )}
 
-      {/* Notas */}
+      {/* Notas: um cartão só. O botão escolhe entre a nota oficial e a estimativa pelos acertos. */}
       <section className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
-        <h2 className="text-xl md:text-2xl font-black italic text-slate-900">Minhas notas do ENEM</h2>
+        <h2 className="text-xl md:text-2xl font-black italic text-slate-900">Sua nota do ENEM</h2>
+        <div className="grid grid-cols-2 gap-2 rounded-[1.75rem] bg-orange-50 p-1.5" role="group" aria-label="Como informar sua nota">
+          {([["notas", "Já tenho a nota"], ["acertos", "Ainda não tenho a nota"]] as const).map(([valor, rotulo]) => (
+            <button
+              key={valor} type="button" aria-pressed={fonte === valor} onClick={() => setFonte(valor)}
+              className={`min-h-11 rounded-[1.25rem] px-3 py-2 text-sm font-black transition-colors ${fonte === valor ? "bg-orange-500 text-white shadow" : "text-orange-900 hover:bg-orange-100"}`}
+            >
+              {rotulo}
+            </button>
+          ))}
+        </div>
+        {fonte === "acertos" ? (
+          <AcertosEstimados {...acertos} dentroDeCartao />
+        ) : (
+        <>
         <p className="text-sm text-slate-600">O SISU usa, em cada curso, a melhor entre as edições que você tem. Preencha as que quiser.</p>
         <div className="flex gap-2" role="tablist" aria-label="Edição do ENEM">
           {ANOS_DE_ENEM.map((ano) => {
@@ -165,9 +181,9 @@ export function MeuSisuView(p: MeuSisuViewProps) {
             </Button>
           )}
         </div>
+        </>
+        )}
       </section>
-
-      <AcertosEstimados {...acertos} />
 
       {/* Modo: nota oficial ou estimativa (um botão, uma tela por vez) */}
       <div role="group" aria-label="Qual nota mostrar" className="grid grid-cols-2 gap-2 rounded-[2rem] bg-white p-2 shadow-2xl">

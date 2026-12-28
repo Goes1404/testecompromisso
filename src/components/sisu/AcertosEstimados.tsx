@@ -18,6 +18,8 @@ export interface AcertosEstimadosProps {
   temNotaOficial: boolean;
   /** Há acertos salvos, mas a tabela não tem candidatos suficientes com esse número de acertos. */
   semDados: boolean;
+  /** Dentro do cartão "Minha nota do ENEM": sem moldura nem título próprios (quem chama já tem). */
+  dentroDeCartao?: boolean;
 }
 
 const MODOS: ModoDeAcertos[] = ["area", "dia", "total"];
@@ -32,15 +34,25 @@ const DICA_DO_MODO: Record<ModoDeAcertos, string> = {
  * Só desenho: a página lê a tabela, faz a conta e grava. A saída é sempre uma FAIXA.
  */
 export function AcertosEstimados(p: AcertosEstimadosProps) {
-  const { ano, modo, setModo, campos, mudarCampo, redacao, setRedacao, erro, salvar, limpar, salvando, salvo, tabela, temNotaOficial, semDados } = p;
+  const { ano, modo, setModo, campos, mudarCampo, redacao, setRedacao, erro, salvar, limpar, salvando, salvo, tabela, temNotaOficial, semDados, dentroDeCartao } = p;
+  const Raiz = dentroDeCartao ? "div" : "section";
   return (
-    <section className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
-      <h2 className="text-xl md:text-2xl font-black italic text-slate-900 flex items-center gap-2">
-        <Calculator className="h-6 w-6 text-orange-500 shrink-0" /> Ainda não tenho a nota
-      </h2>
-      <p className="text-sm text-slate-600">
-        Corrigiu o gabarito do ENEM {ano} e sabe quantas questões acertou? Digite aqui e veja uma <b>faixa</b> de nota nos cursos, enquanto a nota oficial não sai.
-      </p>
+    <Raiz className={dentroDeCartao ? "space-y-4" : "bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4"}>
+      {!dentroDeCartao && (
+        <>
+          <h2 className="text-xl md:text-2xl font-black italic text-slate-900 flex items-center gap-2">
+            <Calculator className="h-6 w-6 text-orange-500 shrink-0" /> Ainda não tenho a nota
+          </h2>
+          <p className="text-sm text-slate-600">
+            Corrigiu o gabarito do ENEM {ano} e sabe quantas questões acertou? Digite aqui e veja uma <b>faixa</b> de nota nos cursos, enquanto a nota oficial não sai.
+          </p>
+        </>
+      )}
+      {dentroDeCartao && (
+        <p className="text-sm text-slate-600">
+          Corrigiu o gabarito do ENEM {ano} e sabe quantas questões acertou? Digite aqui e veja uma <b>faixa</b> de nota nos cursos, enquanto a nota oficial não sai.
+        </p>
+      )}
 
       {temNotaOficial && (
         <p className="flex items-start gap-2 rounded-2xl bg-blue-50 p-3 text-sm text-blue-950">
@@ -97,6 +109,6 @@ export function AcertosEstimados(p: AcertosEstimadosProps) {
       <p className="flex items-start gap-2 rounded-2xl bg-slate-50 p-3 text-xs text-slate-600">
         <Info className="h-4 w-4 mt-0.5 shrink-0" /> <span>{AVISO_DA_ESTIMATIVA}</span>
       </p>
-    </section>
+    </Raiz>
   );
 }
