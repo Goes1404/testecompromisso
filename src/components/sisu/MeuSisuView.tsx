@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { AlertTriangle, ChevronDown, Compass, GraduationCap, Info, Loader2, Save, Search, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -65,7 +65,6 @@ export interface MeuSisuViewProps {
   escolherCurso: (nome: string) => void;
   /** Curso escolhido na lista (filtra pelo nome exato). */
   cursoExato: string | null; limparCurso: () => void;
-  totalDeOfertas: number;
   aberto: string | null; abrirHistorico: (ofertaId: string) => void; historico: Record<string, PontoDoCorte[]>;
   /** Corte final de cada edição, por curso e modalidade (mesma chave de `historico`). */
   anuais: Record<string, PontoAnual[]>;
@@ -88,7 +87,7 @@ const rotuloDoPino = (faixa: FaixaOuDepende, origem: Origem): string =>
 export function MeuSisuView(p: MeuSisuViewProps) {
   const {
     anoAberto, setAnoAberto, formAtual, mudarNota, salvas, salvando, salvar, limpar, termo, setTermo, uf, setUf,
-    modalidade, setModalidade, modalidades, ordem, setOrdem, situacao, setSituacao, temNotas, semCursos, buscando, buscou, linhas, noMapa, pesquisaAtiva, totalDeOfertas,
+    modalidade, setModalidade, modalidades, ordem, setOrdem, situacao, setSituacao, temNotas, semCursos, buscando, buscou, linhas, noMapa, pesquisaAtiva,
     regiao, setRegiao, sugestoesCurso, escolherCurso, cursoExato, limparCurso,
     aberto, abrirHistorico, historico, anuais, acertos, hoje, comparar, hrefInteresses, coordenadas,
   } = p;
@@ -100,6 +99,9 @@ export function MeuSisuView(p: MeuSisuViewProps) {
     () => (coordenadas ? alfinetesDasLinhas(noMapa, coordenadas, rotuloDoPino) : []),
     [noMapa, coordenadas],
   );
+  // A lista mostra LIMITE_DE_RESULTADOS cursos por vez; "Ver mais" soma mais um lote. Nova pesquisa volta ao começo.
+  const [limite, setLimite] = useState(LIMITE_DE_RESULTADOS);
+  useEffect(() => { setLimite(LIMITE_DE_RESULTADOS); }, [linhas]);
   return (
 
     <div className="mx-auto max-w-3xl space-y-6 rounded-[2.5rem] bg-gradient-to-br from-orange-100/80 via-white to-sky-100 px-4 py-6 md:px-6 md:py-10">
@@ -282,7 +284,7 @@ export function MeuSisuView(p: MeuSisuViewProps) {
         )}
 
         <ul className="space-y-3">
-          {linhas.map(({ o, melhor, corte, sit, estimada }) => {
+          {linhas.slice(0, limite).map(({ o, melhor, corte, sit, estimada }) => {
             const chave = `${o.id}|${modalidade}`;
             const hist = historico[chave];
             const variacao = hist ? variacaoDoCorte(hist) : null;
@@ -407,7 +409,23 @@ export function MeuSisuView(p: MeuSisuViewProps) {
             );
           })}
         </ul>
-        {totalDeOfertas === LIMITE_DE_RESULTADOS && <p className="text-xs text-slate-500">Mostrando os primeiros {LIMITE_DE_RESULTADOS}. Refine a busca para ver outros.</p>}
+        {linhas.length > 0 && (
+          <div className="flex flex-col items-center gap-2 pt-1">
+            <p className="text-xs text-slate-500">
+              {linhas.length} {linhas.length === 1 ? "curso encontrado" : "cursos encontrados"}
+              {linhas.length > limite ? ` · mostrando ${limite}` : ""}
+            </p>
+            {linhas.length > limite && (
+              <button
+                type="button"
+                onClick={() => setLimite((n) => n + LIMITE_DE_RESULTADOS)}
+                className="rounded-full border border-slate-300 bg-white px-5 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
+              >
+                Ver mais {Math.min(LIMITE_DE_RESULTADOS, linhas.length - limite)}
+              </button>
+            )}
+          </div>
+        )}
       </section>
 
       <div id="comparar">

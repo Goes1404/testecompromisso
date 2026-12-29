@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/app/lib/supabase";
 import { useAuth } from "@/lib/AuthProvider";
 import { useToast } from "@/hooks/use-toast";
@@ -13,7 +13,7 @@ import {
   type LinhaDeAcertos, type ModoDeAcertos, type TabelaDeAcertos,
 } from "@/lib/sisu-estimativa";
 import {
-  LIMITE_DE_RESULTADOS, MeuSisuView, formularioVazio, minimosDe, pesosDe, type CorteAtual, type LinhaDoCurso, type Oferta,
+  MeuSisuView, formularioVazio, minimosDe, pesosDe, type CorteAtual, type LinhaDoCurso, type Oferta,
 } from "@/components/sisu/MeuSisuView";
 import { useCoordenadasDosMunicipios } from "@/components/sisu/useCoordenadasDosMunicipios";
 import { COLUNAS_DA_OFERTA } from "@/components/sisu/comum";
@@ -162,16 +162,11 @@ export default function MeuSisuPage() {
     setRegiaoBruta(r);
     setUfBruto((atual) => (atual && r && !ufsDaRegiao(r).includes(atual) ? "" : atual));
   }, []);
-  const [ofertas, setOfertas] = useState<Oferta[]>([]);
-  const [cortes, setCortes] = useState<CorteAtual[]>([]);
-  const [buscando, setBuscando] = useState(false);
-  const [buscou, setBuscou] = useState(false);
   const [semCursos, setSemCursos] = useState(false);
   const [modalidade, setModalidade] = useState("AC");
   const [ordem, setOrdem] = useState<"nome" | "chance">("nome");
   /** Só os cursos que o aluno passa, os que não passa ou os sem corte ainda. */
   const [filtroSituacao, setFiltroSituacao] = useState<FiltroDeSituacao>("todas");
-  const pedido = useRef(0);
 
   // `?busca=` vem do teste de interesses: preenche o campo uma vez (o valor só é usado em `palavrasDaBusca`).
   useEffect(() => {
@@ -185,42 +180,32 @@ export default function MeuSisuPage() {
     });
   }, []);
 
-  const buscar = useCallback(async (t: string, estado: string, reg: string, exato: string | null) => {
-    const palavras = exato ? [] : palavrasDaBusca(t);
-    if (!palavras.length && !estado && !reg && !exato) { setOfertas([]); setCortes([]); setBuscou(false); return; }
-    const meu = ++pedido.current;
-    setBuscando(true);
-    // As palavras já saem só com letras e números: nada de `%`, vírgula ou parêntese entra no filtro.
-    let q = supabase.from("sisu_ofertas").select(COLUNAS_DA_OFERTA).eq("edicao", EDICAO_ATUAL);
-    if (exato) q = q.eq("curso", exato);
-    for (const p of palavras) q = q.ilike("busca", `%${p}%`);
-    if (estado) q = q.eq("uf", estado);
-    else if (reg) q = q.in("uf", ufsDaRegiao(reg));
-    const { data, error } = await q.order("curso").order("instituicao").limit(LIMITE_DE_RESULTADOS);
-    if (meu !== pedido.current) return;
-    if (error) { setBuscando(false); toast({ title: "A busca falhou", description: "Tente de novo em instantes.", variant: "destructive" }); return; }
-    const achadas = (data ?? []) as Oferta[];
-    let achados: CorteAtual[] = [];
-    if (achadas.length) {
-      const r = await supabase.from("sisu_cortes_atuais").select("oferta_id, modalidade, data, nota_corte, vagas").in("oferta_id", achadas.map((o) => o.id));
-      if (meu !== pedido.current) return;
-      achados = ((r.data ?? []) as CorteAtual[]).map((c) => ({ ...c, nota_corte: +c.nota_corte }));
-    }
-    setOfertas(achadas);
-    setCortes(achados);
-    setBuscou(true);
-    setBuscando(false);
-  }, [toast]);
-
+  /* Todas as universidades, de uma vez: a lista de cursos, o mapa e "onde posso entrar" usam as mesmas linhas.
+     (Antes a lista vinha de uma busca de 30 cursos e o mapa de todos: o filtro "Que eu passo" só olhava os 30.) */
+  const [todas, setTodas] = useState<Oferta[]>([]);
+  const [cortesTodos, setCortesTodos] = useState<CorteAtual[]>([]);
+  const [carregouTodas, setCarregouTodas] = useState(false);
   useEffect(() => {
-    const id = setTimeout(() => { void buscar(termo, uf, regiao, cursoExato); }, 350);
-    return () => clearTimeout(id);
-  }, [termo, uf, regiao, cursoExato, buscar]);
+    let cancelado = false;
+    void (async () => {
+      const [ofertasCarregadas, cortesCarregados] = await Promise.all([
+        carregarTudo<Oferta>((de, ate) =>
+          supabase.from("sisu_ofertas").select(COLUNAS_DA_OFERTA).eq("edicao", EDICAO_ATUAL).order("id").range(de, ate)),
+        carregarTudo<CorteAtual>((de, ate) =>
+          supabase.from("sisu_cortes_atuais").select("oferta_id, modalidade, data, nota_corte, vagas").order("oferta_id").range(de, ate)),
+      ]);
+      if (cancelado) return;
+      setTodas(ofertasCarregadas.data);
+      setCortesTodos(cortesCarregados.data.map((c) => ({ ...c, nota_corte: +c.nota_corte })));
+      setCarregouTodas(true);
+    })();
+    return () => { cancelado = true; };
+  }, []);
 
   const modalidades = useMemo(() => {
-    const todas = new Set<string>(["AC", ...cortes.map((c) => c.modalidade)]);
-    return [...todas].sort((a, b) => (a === "AC" ? -1 : b === "AC" ? 1 : a.localeCompare(b)));
-  }, [cortes]);
+    const todasAs = new Set<string>(["AC", ...cortesTodos.map((c) => c.modalidade)]);
+    return [...todasAs].sort((a, b) => (a === "AC" ? -1 : b === "AC" ? 1 : a.localeCompare(b)));
+  }, [cortesTodos]);
 
   const montarLinha = useCallback((o: Oferta, corte: CorteAtual | null): LinhaDoCurso => {
     const melhor = melhorEdicao(salvas, pesosDe(o), +o.bonus_pct, minimosDe(o));
@@ -230,19 +215,6 @@ export default function MeuSisuPage() {
       : null;
     return { o, melhor, corte, sit, estimada };
   }, [salvas, estimativa]);
-
-  const linhas = useMemo(() => {
-    const cortePor = new Map(cortes.filter((c) => c.modalidade === modalidade).map((c) => [c.oferta_id, c]));
-    const lista = ofertas.map((o) => montarLinha(o, cortePor.get(o.id) ?? null));
-    const filtrada = filtroSituacao === "todas" ? lista : lista.filter((l) => casaComASituacao(l.sit?.faixa, filtroSituacao));
-    if (ordem === "chance") {
-      // Folga sobre o corte: a nota oficial quando há, senão o caso mais provável da estimativa.
-      const folga = (l: (typeof lista)[number]) =>
-        l.sit?.diferenca ?? (l.estimada && l.corte ? l.estimada.faixa.medio - l.corte.nota_corte : -Infinity);
-      filtrada.sort((a, b) => folga(b) - folga(a));
-    }
-    return filtrada;
-  }, [ofertas, cortes, modalidade, ordem, filtroSituacao, montarLinha]);
 
   /* ─── histórico do corte (carrega ao abrir) ─── */
   const [aberto, setAberto] = useState<string | null>(null);
@@ -270,9 +242,9 @@ export default function MeuSisuPage() {
   const alternarComparacao = (ofertaId: string) => {
     const ja = escolhidas.some((e) => e.o.id === ofertaId);
     if (ja) { setEscolhidas((l) => l.filter((e) => e.o.id !== ofertaId)); return; }
-    const o = ofertas.find((x) => x.id === ofertaId);
+    const o = todas.find((x) => x.id === ofertaId);
     if (!o || escolhidas.length >= 2) return;
-    setEscolhidas((l) => [...l, { o, cortes: cortes.filter((c) => c.oferta_id === ofertaId) }]);
+    setEscolhidas((l) => [...l, { o, cortes: cortesTodos.filter((c) => c.oferta_id === ofertaId) }]);
     void carregarSerie(ofertaId);
     if (escolhidas.length === 1) setTimeout(() => document.getElementById("comparar")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
   };
@@ -282,32 +254,11 @@ export default function MeuSisuPage() {
     [escolhidas, modalidade, montarLinha],
   );
 
-  /* Todas as universidades (mapa e "onde posso entrar"). A busca traz no máximo LIMITE_DE_RESULTADOS. */
-  const [todas, setTodas] = useState<Oferta[]>([]);
-  const [cortesTodos, setCortesTodos] = useState<CorteAtual[]>([]);
-  useEffect(() => {
-    let cancelado = false;
-    void (async () => {
-      const { data } = await carregarTudo<Oferta>((de, ate) =>
-        supabase.from("sisu_ofertas").select(COLUNAS_DA_OFERTA).eq("edicao", EDICAO_ATUAL).order("id").range(de, ate));
-      if (!cancelado) setTodas(data);
-    })();
-    return () => { cancelado = true; };
-  }, []);
-  useEffect(() => {
-    let cancelado = false;
-    void (async () => {
-      const { data } = await carregarTudo<CorteAtual>((de, ate) =>
-        supabase.from("sisu_cortes_atuais").select("oferta_id, modalidade, data, nota_corte, vagas")
-          .eq("modalidade", modalidade).order("oferta_id").range(de, ate));
-      if (!cancelado) setCortesTodos(data.map((c) => ({ ...c, nota_corte: +c.nota_corte })));
-    })();
-    return () => { cancelado = true; };
-  }, [modalidade]);
+  /* Todas as universidades na modalidade escolhida: mapa, lista de cursos e "onde posso entrar". */
   const universidades = useMemo(() => {
-    const cortePor = new Map(cortesTodos.map((c) => [c.oferta_id, c]));
+    const cortePor = new Map(cortesTodos.filter((c) => c.modalidade === modalidade).map((c) => [c.oferta_id, c]));
     return todas.map((o) => montarLinha(o, cortePor.get(o.id) ?? null));
-  }, [todas, cortesTodos, montarLinha]);
+  }, [todas, cortesTodos, modalidade, montarLinha]);
 
   // Sugestões de nome de curso enquanto o aluno digita (sem precisar acertar a grafia).
   const nomesDeCurso = useMemo(() => [...new Set(todas.map((o) => o.curso))], [todas]);
@@ -328,6 +279,21 @@ export default function MeuSisuPage() {
     );
   }, [universidades, pesquisaAtiva, cursoExato, termo, uf, regiao, filtroSituacao]);
 
+  // A lista de cursos é a mesma do mapa (mesmos filtros), só que ordenada. Sem pesquisa, não mostra nada.
+  const linhas = useMemo(() => {
+    if (!pesquisaAtiva) return [];
+    const lista = [...noMapa];
+    if (ordem === "chance") {
+      // Folga sobre o corte: a nota oficial quando há, senão o caso mais provável da estimativa.
+      const folga = (l: LinhaDoCurso) =>
+        l.sit?.diferenca ?? (l.estimada && l.corte ? l.estimada.faixa.medio - l.corte.nota_corte : -Infinity);
+      lista.sort((a, b) => folga(b) - folga(a));
+    } else {
+      lista.sort((a, b) => a.o.curso.localeCompare(b.o.curso, "pt-BR") || a.o.instituicao.localeCompare(b.o.instituicao, "pt-BR"));
+    }
+    return lista;
+  }, [noMapa, pesquisaAtiva, ordem]);
+
   const temNotas = salvas.length > 0 || estimativa !== null;
   const hoje = hojeEmBrasilia();
 
@@ -338,7 +304,7 @@ export default function MeuSisuPage() {
       termo={termo} setTermo={setTermo} uf={uf} setUf={setUf}
       modalidade={modalidade} setModalidade={setModalidade} modalidades={modalidades}
       ordem={ordem} setOrdem={setOrdem} situacao={filtroSituacao} setSituacao={setFiltroSituacao} temNotas={temNotas} semCursos={semCursos}
-      buscando={buscando} buscou={buscou} linhas={linhas} noMapa={noMapa} pesquisaAtiva={pesquisaAtiva} totalDeOfertas={ofertas.length}
+      buscando={pesquisaAtiva && !carregouTodas} buscou={pesquisaAtiva && carregouTodas} linhas={linhas} noMapa={noMapa} pesquisaAtiva={pesquisaAtiva}
       regiao={regiao} setRegiao={setRegiao} sugestoesCurso={sugestoesCurso} escolherCurso={escolherCurso} cursoExato={cursoExato} limparCurso={limparCurso}
       aberto={aberto} abrirHistorico={abrirHistorico} historico={historico} anuais={anuais}
       hoje={hoje} hrefInteresses="/dashboard/student/sisu/interesses" coordenadas={coordenadas}
