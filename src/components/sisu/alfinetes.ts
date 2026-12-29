@@ -1,6 +1,7 @@
 import type { FaixaOuDepende } from "./SeloDaFaixa";
 import type { AlfinetesDaCidade, CursoNoMapa } from "./MapaDeUniversidades";
 import type { LinhaDoCurso } from "./comum";
+import { campusChave } from "@/lib/campus-perfil";
 
 /**
  * Monta os alfinetes do mapa a partir das linhas que a tela já mostra. Função pura: sem React e
@@ -45,7 +46,11 @@ export function alfinetesDasLinhas(
     const info = faixaDaLinha(l);
     const faixa: FaixaOuDepende = info?.faixa ?? "sem_corte";
     const origem: Origem = info?.origem ?? "estimativa";
-    const curso: CursoNoMapa = { nome: l.o.curso, instituicao: l.o.sigla ?? l.o.instituicao, titulo: info ? rotulo(faixa, origem) : "Sem nota para calcular" };
+    const chaveCampus = campusChave(l.o.instituicao, l.o.municipio, l.o.uf);
+    const campus = chaveCampus
+      ? { chave: chaveCampus, instituicao: l.o.instituicao, sigla: l.o.sigla, municipio: l.o.municipio ?? "", uf: (l.o.uf ?? "").toUpperCase() }
+      : null;
+    const curso: CursoNoMapa = { nome: l.o.curso, instituicao: l.o.sigla ?? l.o.instituicao, titulo: info ? rotulo(faixa, origem) : "Sem nota para calcular", campus };
     const atual = porCidade.get(chave);
     if (atual) {
       atual.cursos.push(curso);

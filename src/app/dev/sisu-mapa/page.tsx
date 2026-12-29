@@ -68,7 +68,7 @@ function Previa() {
       const coord = COORDENADAS[cidade];
       if (!coord) continue;
       const atual = porCidade.get(cidade);
-      const curso = { nome: l.o.curso, instituicao: l.o.sigla ?? l.o.instituicao, titulo: l.titulo };
+      const curso = { nome: l.o.curso, instituicao: l.o.sigla ?? l.o.instituicao, titulo: l.titulo, campus: null };
       if (atual) {
         atual.cursos.push(curso);
         atual.faixa = melhorFaixa(atual.faixa, l.faixa);

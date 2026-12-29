@@ -22,6 +22,8 @@ import { PrazosDoSisu } from "./PrazosDoSisu";
 import { SimuladorDeNota } from "./SimuladorDeNota";
 import { SeloDaFaixa, type FaixaOuDepende } from "./SeloDaFaixa";
 import { alfinetesDasLinhas } from "./alfinetes";
+import { CampusDetalhes } from "./CampusDetalhes";
+import { campusChave, type CampusNoMapa } from "@/lib/campus-perfil";
 
 // O Leaflet mexe no DOM: só carrega no navegador, e só quando a tela tem cursos para mostrar.
 const MapaDeUniversidades = dynamic(
@@ -101,6 +103,16 @@ export function MeuSisuView(p: MeuSisuViewProps) {
   );
   // A lista mostra LIMITE_DE_RESULTADOS cursos por vez; "Ver mais" soma mais um lote. Nova pesquisa volta ao começo.
   const [limite, setLimite] = useState(LIMITE_DE_RESULTADOS);
+  // Campus aberto em "Mais detalhes" (pelo botão no pino). Os cursos dele são os da pesquisa atual.
+  const [campusAberto, setCampusAberto] = useState<CampusNoMapa | null>(null);
+  const cursosDoCampus = useMemo(
+    () => (campusAberto ? noMapa.filter((l) => campusChave(l.o.instituicao, l.o.municipio, l.o.uf) === campusAberto.chave) : []),
+    [campusAberto, noMapa],
+  );
+  const abrirCampus = (campus: CampusNoMapa) => {
+    setCampusAberto(campus);
+    setTimeout(() => document.getElementById("mais-detalhes")?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+  };
   useEffect(() => { setLimite(LIMITE_DE_RESULTADOS); }, [linhas]);
   return (
 
@@ -279,8 +291,11 @@ export function MeuSisuView(p: MeuSisuViewProps) {
             <li className="flex items-center gap-1.5"><span className="flex gap-0.5"><span className="h-3 w-3 rounded-full bg-orange-700" aria-hidden /><span className="h-3 w-3 rounded-full bg-slate-800" aria-hidden /></span>Não passa agora</li>
             <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-slate-500" aria-hidden />Sem corte ainda</li>
           </ul>
-          <MapaDeUniversidades alfinetes={alfinetes} />
+          <MapaDeUniversidades alfinetes={alfinetes} onAbrirCampus={abrirCampus} />
         </div>
+        )}
+        {campusAberto && (
+          <CampusDetalhes campus={campusAberto} cursos={cursosDoCampus} onFechar={() => setCampusAberto(null)} />
         )}
 
         <ul className="space-y-3">
