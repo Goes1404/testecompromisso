@@ -120,25 +120,6 @@ export function MeuSisuView(p: MeuSisuViewProps) {
 
       <PrazosDoSisu hoje={hoje} />
 
-      {alfinetes.length > 0 && (
-        <section aria-labelledby="onde-ficam" className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
-          <h2 id="onde-ficam" className="text-xl md:text-2xl font-black italic text-slate-900">
-            {pesquisaAtiva ? "Onde ficam os cursos que você pesquisou" : "Onde ficam as universidades"}
-          </h2>
-          <p className="text-sm text-slate-700">
-            {pesquisaAtiva ? `${alfinetes.length} ${alfinetes.length === 1 ? "cidade" : "cidades"} com esse curso na pesquisa. ` : "Cada alfinete é uma cidade. "}
-            A cor é a melhor faixa entre os cursos dela, na nota que você salvou.
-          </p>
-          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold text-slate-700" aria-label="Legenda do mapa">
-            <li className="flex items-center gap-1.5"><span className="flex gap-0.5"><span className="h-3 w-3 rounded-full bg-blue-700" aria-hidden /><span className="h-3 w-3 rounded-full bg-sky-600" aria-hidden /></span>Você passa</li>
-            <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-violet-600" aria-hidden />Depende da escala</li>
-            <li className="flex items-center gap-1.5"><span className="flex gap-0.5"><span className="h-3 w-3 rounded-full bg-orange-700" aria-hidden /><span className="h-3 w-3 rounded-full bg-slate-800" aria-hidden /></span>Não passa agora</li>
-            <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-slate-500" aria-hidden />Sem corte ainda</li>
-          </ul>
-          <MapaDeUniversidades alfinetes={alfinetes} />
-        </section>
-      )}
-
       {/* Notas: um cartão só. O botão escolhe entre a nota oficial e a estimativa pelos acertos. */}
       <section className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
         <h2 className="text-xl md:text-2xl font-black italic text-slate-900">Sua nota do ENEM</h2>
@@ -210,6 +191,25 @@ export function MeuSisuView(p: MeuSisuViewProps) {
       </div>
 
       {/* Busca */}
+      {alfinetes.length > 0 && (
+        <section aria-labelledby="onde-ficam" className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
+          <h2 id="onde-ficam" className="text-xl md:text-2xl font-black italic text-slate-900">
+            {pesquisaAtiva ? "Onde ficam os cursos que você pesquisou" : "Onde ficam as universidades"}
+          </h2>
+          <p className="text-sm text-slate-700">
+            {pesquisaAtiva ? `${alfinetes.length} ${alfinetes.length === 1 ? "cidade" : "cidades"} com esse curso na pesquisa. ` : "Cada alfinete é uma cidade. "}
+            A cor é a melhor faixa entre os cursos dela, na nota que você salvou.
+          </p>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold text-slate-700" aria-label="Legenda do mapa">
+            <li className="flex items-center gap-1.5"><span className="flex gap-0.5"><span className="h-3 w-3 rounded-full bg-blue-700" aria-hidden /><span className="h-3 w-3 rounded-full bg-sky-600" aria-hidden /></span>Você passa</li>
+            <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-violet-600" aria-hidden />Depende da escala</li>
+            <li className="flex items-center gap-1.5"><span className="flex gap-0.5"><span className="h-3 w-3 rounded-full bg-orange-700" aria-hidden /><span className="h-3 w-3 rounded-full bg-slate-800" aria-hidden /></span>Não passa agora</li>
+            <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-slate-500" aria-hidden />Sem corte ainda</li>
+          </ul>
+          <MapaDeUniversidades alfinetes={alfinetes} />
+        </section>
+      )}
+
       <section className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
         <h2 className="text-xl md:text-2xl font-black italic text-slate-900">Buscar curso</h2>
         <div className="space-y-2">
