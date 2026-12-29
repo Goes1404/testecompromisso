@@ -191,25 +191,6 @@ export function MeuSisuView(p: MeuSisuViewProps) {
       </div>
 
       {/* Busca */}
-      {alfinetes.length > 0 && (
-        <section aria-labelledby="onde-ficam" className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
-          <h2 id="onde-ficam" className="text-xl md:text-2xl font-black italic text-slate-900">
-            {pesquisaAtiva ? "Onde ficam os cursos que você pesquisou" : "Onde ficam as universidades"}
-          </h2>
-          <p className="text-sm text-slate-700">
-            {pesquisaAtiva ? `${alfinetes.length} ${alfinetes.length === 1 ? "cidade" : "cidades"} com esse curso na pesquisa. ` : "Cada alfinete é uma cidade. "}
-            A cor é a melhor faixa entre os cursos dela, na nota que você salvou.
-          </p>
-          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold text-slate-700" aria-label="Legenda do mapa">
-            <li className="flex items-center gap-1.5"><span className="flex gap-0.5"><span className="h-3 w-3 rounded-full bg-blue-700" aria-hidden /><span className="h-3 w-3 rounded-full bg-sky-600" aria-hidden /></span>Você passa</li>
-            <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-violet-600" aria-hidden />Depende da escala</li>
-            <li className="flex items-center gap-1.5"><span className="flex gap-0.5"><span className="h-3 w-3 rounded-full bg-orange-700" aria-hidden /><span className="h-3 w-3 rounded-full bg-slate-800" aria-hidden /></span>Não passa agora</li>
-            <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-slate-500" aria-hidden />Sem corte ainda</li>
-          </ul>
-          <MapaDeUniversidades alfinetes={alfinetes} />
-        </section>
-      )}
-
       <section className="bg-white shadow-2xl rounded-[2.5rem] p-6 md:p-8 space-y-4">
         <h2 className="text-xl md:text-2xl font-black italic text-slate-900">Buscar curso</h2>
         <div className="space-y-2">
@@ -280,6 +261,25 @@ export function MeuSisuView(p: MeuSisuViewProps) {
         {semCursos && <p className="rounded-2xl bg-slate-50 p-4 text-sm text-slate-700">Os cursos do SISU ainda não foram cadastrados pela secretaria. Volte em breve.</p>}
         {buscando && <p role="status" className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Buscando…</p>}
         {buscou && !buscando && !linhas.length && <p className="text-sm text-slate-700">Nenhum curso encontrado. Tente outra palavra, o nome da cidade ou da universidade. Por enquanto a lista tem só cursos de São Paulo; os outros estados ainda não entraram.</p>}
+
+        {alfinetes.length > 0 && (
+        <div role="region" aria-labelledby="onde-ficam" className="space-y-4 rounded-3xl border border-slate-200 p-4 md:p-5">
+          <h3 id="onde-ficam" className="text-lg md:text-xl font-black italic text-slate-900">
+            {pesquisaAtiva ? "Onde ficam os cursos que você pesquisou" : "Onde ficam as universidades"}
+          </h3>
+          <p className="text-sm text-slate-700">
+            {pesquisaAtiva ? `${alfinetes.length} ${alfinetes.length === 1 ? "cidade" : "cidades"} com esse curso na pesquisa. ` : "Cada alfinete é uma cidade. "}
+            A cor é a melhor faixa entre os cursos dela, na nota que você salvou.
+          </p>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold text-slate-700" aria-label="Legenda do mapa">
+            <li className="flex items-center gap-1.5"><span className="flex gap-0.5"><span className="h-3 w-3 rounded-full bg-blue-700" aria-hidden /><span className="h-3 w-3 rounded-full bg-sky-600" aria-hidden /></span>Você passa</li>
+            <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-violet-600" aria-hidden />Depende da escala</li>
+            <li className="flex items-center gap-1.5"><span className="flex gap-0.5"><span className="h-3 w-3 rounded-full bg-orange-700" aria-hidden /><span className="h-3 w-3 rounded-full bg-slate-800" aria-hidden /></span>Não passa agora</li>
+            <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-slate-500" aria-hidden />Sem corte ainda</li>
+          </ul>
+          <MapaDeUniversidades alfinetes={alfinetes} />
+        </div>
+        )}
 
         <ul className="space-y-3">
           {linhas.map(({ o, melhor, corte, sit, estimada }) => {
