@@ -606,3 +606,15 @@ export function sugestoesDeCurso(nomes: string[], termo: string, limite = 8): st
     .slice(0, limite)
     .map((p) => p.nome);
 }
+
+/** Filtro da busca pela situação do aluno em cada curso. */
+export type FiltroDeSituacao = "todas" | "passo" | "nao_passo" | "sem_corte";
+
+/** Passo = nota acima do corte (com folga ou apertado). Não passo = abaixo do corte. Sem corte = não há corte para comparar. */
+export function casaComASituacao(faixa: Faixa | null | undefined, filtro: FiltroDeSituacao): boolean {
+  if (filtro === "todas") return true;
+  if (!faixa) return false;
+  if (filtro === "passo") return faixa === "folga" || faixa === "dentro";
+  if (filtro === "nao_passo") return faixa === "quase" || faixa === "longe";
+  return faixa === "sem_corte";
+}

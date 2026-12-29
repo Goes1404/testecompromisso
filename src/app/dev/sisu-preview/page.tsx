@@ -130,7 +130,7 @@ function Previa() {
       salvas={salvas} salvando={false} salvar={salvar} limpar={limpar}
       termo={termo} setTermo={setTermo} uf={uf} setUf={setUf}
       modalidade={modalidade} setModalidade={setModalidade} modalidades={modalidades}
-      ordem={ordem} setOrdem={setOrdem} temNotas={salvas.length > 0 || estimativa !== null} semCursos={tela === "sem-cursos"}
+      situacao={"todas"} setSituacao={() => {}} ordem={ordem} setOrdem={setOrdem} temNotas={salvas.length > 0 || estimativa !== null} semCursos={tela === "sem-cursos"}
       buscando={false} buscou linhas={tela === "sem-cursos" ? [] : linhas} noMapa={tela === "sem-cursos" ? [] : linhas} pesquisaAtiva={false} totalDeOfertas={ofertas.length}
       regiao={regiao} setRegiao={setRegiao} sugestoesCurso={sugestoesDeCurso(linhas.map((l) => l.o.curso), termo)} escolherCurso={() => {}} cursoExato={null} limparCurso={() => {}}
       aberto={aberto} abrirHistorico={(id) => setAberto((a) => (a === id ? null : id))} historico={historico} anuais={anuais}

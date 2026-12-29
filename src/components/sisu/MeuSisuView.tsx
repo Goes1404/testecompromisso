@@ -11,6 +11,7 @@ import {
 } from "@/lib/sisu";
 import { TendenciaDeAnos } from "./TendenciaDeAnos";
 import type { Origem } from "./alfinetes";
+import { casaComASituacao, type FiltroDeSituacao } from "@/lib/sisu";
 import { TITULO_DA_FAIXA, fmt, formularioVazio, minimosDe, pesosDe, procedenciaDoCurso, type CorteAtual, type EstimativaDoCurso, type LinhaDoCurso, type Oferta } from "./comum";
 export { fmt, formularioVazio, minimosDe, pesosDe };
 export type { CorteAtual, EstimativaDoCurso, LinhaDoCurso, Oferta };
@@ -49,6 +50,8 @@ export interface MeuSisuViewProps {
   termo: string; setTermo: (v: string) => void; uf: string; setUf: (v: string) => void;
   modalidade: string; setModalidade: (v: string) => void; modalidades: string[];
   ordem: "nome" | "chance"; setOrdem: (v: "nome" | "chance") => void;
+  /** Filtro de situação: só o que passa, só o que não passa ou só os sem corte. */
+  situacao: FiltroDeSituacao; setSituacao: (v: FiltroDeSituacao) => void;
   temNotas: boolean; semCursos: boolean; buscando: boolean; buscou: boolean;
   linhas: LinhaDoCurso[];
   /** Universidades que o mapa mostra: as da pesquisa (curso, região, estado) ou todas, na modalidade escolhida. */
@@ -85,7 +88,7 @@ const rotuloDoPino = (faixa: FaixaOuDepende, origem: Origem): string =>
 export function MeuSisuView(p: MeuSisuViewProps) {
   const {
     anoAberto, setAnoAberto, formAtual, mudarNota, salvas, salvando, salvar, limpar, termo, setTermo, uf, setUf,
-    modalidade, setModalidade, modalidades, ordem, setOrdem, temNotas, semCursos, buscando, buscou, linhas, noMapa, pesquisaAtiva, totalDeOfertas,
+    modalidade, setModalidade, modalidades, ordem, setOrdem, situacao, setSituacao, temNotas, semCursos, buscando, buscou, linhas, noMapa, pesquisaAtiva, totalDeOfertas,
     regiao, setRegiao, sugestoesCurso, escolherCurso, cursoExato, limparCurso,
     aberto, abrirHistorico, historico, anuais, acertos, hoje, comparar, hrefInteresses, coordenadas,
   } = p;
@@ -250,6 +253,18 @@ export function MeuSisuView(p: MeuSisuViewProps) {
             Minha modalidade
             <select value={modalidade} onChange={(e) => setModalidade(e.target.value)} className="h-11 w-full min-w-0 sm:max-w-xs rounded-md border border-input bg-background px-2 text-sm">
               {modalidades.map((m) => <option key={m} value={m}>{rotuloDaModalidade(m)}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 text-slate-700 min-w-0">
+            Minha situação
+            <select
+              value={situacao} onChange={(e) => setSituacao(e.target.value as FiltroDeSituacao)} disabled={!temNotas}
+              className="h-11 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm disabled:opacity-50"
+            >
+              <option value="todas">Todos os cursos</option>
+              <option value="passo">Que eu passo</option>
+              <option value="nao_passo">Que eu não passo</option>
+              <option value="sem_corte">Sem corte ainda</option>
             </select>
           </label>
           <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 text-slate-700 sm:ml-auto min-w-0">

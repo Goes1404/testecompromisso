@@ -13,7 +13,7 @@ import {
   textoDeBusca, palavrasDaBusca, modalidadeNormalizada, lerOfertas, lerCortes, rotuloDaData, ehDeEdicaoAnterior, ehDataISO,
   hojeEmBrasilia, MODELO_DE_OFERTAS, MODELO_DE_CORTES, lerCortesAnuais, tendenciaDoCorte, MODELO_DE_CORTES_ANUAIS,
   caminhosParaOCorte, tipoDaPlanilha, colunasDaPlanilha, ORDEM_DE_ENVIO, estadoDoPrazo, textoDoPrazo, PRAZOS_DO_SISU, type Notas, type Pesos, type Minimos,
-  casaComABusca, regiaoDaUf, REGIOES, sugestoesDeCurso, ufsDaRegiao,
+  casaComABusca, regiaoDaUf, REGIOES, sugestoesDeCurso, ufsDaRegiao, casaComASituacao,
 } from "../src/lib/sisu";
 
 let falhas = 0;
@@ -269,6 +269,15 @@ eq("cursos sem as colunas continuam valendo", lerOfertas(MODELO_DE_OFERTAS, "202
   eq("palavras da busca precisam estar no texto", casaComABusca("engenharia de software ufabc", "software ufabc"), true);
   eq("uma palavra que falta derruba a oferta", casaComABusca("engenharia civil", "civil direito"), false);
   eq("oferta sem texto de busca não casa", casaComABusca(null, "engenharia"), false);
+}
+
+/* ─── filtro por situação (passo / não passo) ─── */
+{
+  eq("'todas' deixa passar tudo, até quem não tem nota", [casaComASituacao("longe", "todas"), casaComASituacao(null, "todas")], [true, true]);
+  eq("passo: com folga e apertado", ["folga", "dentro", "quase", "longe", "sem_corte"].map((f) => casaComASituacao(f as "folga", "passo")), [true, true, false, false, false]);
+  eq("não passo: abaixo do corte (quase lá e longe)", ["folga", "dentro", "quase", "longe", "sem_corte"].map((f) => casaComASituacao(f as "folga", "nao_passo")), [false, false, true, true, false]);
+  eq("sem corte: só quando não há corte para comparar", casaComASituacao("sem_corte", "sem_corte") && !casaComASituacao("folga", "sem_corte"), true);
+  eq("sem nota nenhuma não entra em passo nem em não passo", [casaComASituacao(null, "passo"), casaComASituacao(null, "nao_passo")], [false, false]);
 }
 
 console.log(falhas === 0 ? "\nTODOS OS TESTES PASSARAM" : `\n${falhas} FALHA(S)`);

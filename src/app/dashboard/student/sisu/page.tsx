@@ -5,7 +5,7 @@ import { supabase } from "@/app/lib/supabase";
 import { useAuth } from "@/lib/AuthProvider";
 import { useToast } from "@/hooks/use-toast";
 import {
-  ANOS_DE_ENEM, AREAS, EDICAO_ATUAL, ROTULO_DA_AREA, hojeEmBrasilia, melhorEdicao, notaValida, palavrasDaBusca, situacao, casaComABusca, sugestoesDeCurso, ufsDaRegiao,
+  ANOS_DE_ENEM, AREAS, EDICAO_ATUAL, ROTULO_DA_AREA, hojeEmBrasilia, melhorEdicao, notaValida, palavrasDaBusca, situacao, casaComABusca, casaComASituacao, sugestoesDeCurso, ufsDaRegiao, type FiltroDeSituacao,
   type Area, type Notas, type NotasDoAno, type PontoAnual, type PontoDoCorte,
 } from "@/lib/sisu";
 import {
@@ -169,6 +169,8 @@ export default function MeuSisuPage() {
   const [semCursos, setSemCursos] = useState(false);
   const [modalidade, setModalidade] = useState("AC");
   const [ordem, setOrdem] = useState<"nome" | "chance">("nome");
+  /** Só os cursos que o aluno passa, os que não passa ou os sem corte ainda. */
+  const [filtroSituacao, setFiltroSituacao] = useState<FiltroDeSituacao>("todas");
   const pedido = useRef(0);
 
   // `?busca=` vem do teste de interesses: preenche o campo uma vez (o valor só é usado em `palavrasDaBusca`).
@@ -232,14 +234,15 @@ export default function MeuSisuPage() {
   const linhas = useMemo(() => {
     const cortePor = new Map(cortes.filter((c) => c.modalidade === modalidade).map((c) => [c.oferta_id, c]));
     const lista = ofertas.map((o) => montarLinha(o, cortePor.get(o.id) ?? null));
+    const filtrada = filtroSituacao === "todas" ? lista : lista.filter((l) => casaComASituacao(l.sit?.faixa, filtroSituacao));
     if (ordem === "chance") {
       // Folga sobre o corte: a nota oficial quando há, senão o caso mais provável da estimativa.
       const folga = (l: (typeof lista)[number]) =>
         l.sit?.diferenca ?? (l.estimada && l.corte ? l.estimada.faixa.medio - l.corte.nota_corte : -Infinity);
-      lista.sort((a, b) => folga(b) - folga(a));
+      filtrada.sort((a, b) => folga(b) - folga(a));
     }
-    return lista;
-  }, [ofertas, cortes, modalidade, ordem, montarLinha]);
+    return filtrada;
+  }, [ofertas, cortes, modalidade, ordem, filtroSituacao, montarLinha]);
 
   /* ─── histórico do corte (carrega ao abrir) ─── */
   const [aberto, setAberto] = useState<string | null>(null);
@@ -314,15 +317,16 @@ export default function MeuSisuPage() {
 
   // O mapa acompanha a pesquisa: só as universidades do curso/região/estado escolhidos.
   // Sem pesquisa, mostra todas. A cor de cada cidade vem da nota do aluno (ver `alfinetesDasLinhas`).
-  const pesquisaAtiva = !!(cursoExato || palavrasDaBusca(termo).length || uf || regiao);
+  const pesquisaAtiva = !!(cursoExato || palavrasDaBusca(termo).length || uf || regiao || filtroSituacao !== "todas");
   const noMapa = useMemo(() => {
     if (!pesquisaAtiva) return universidades;
     return universidades.filter((l) =>
       (cursoExato ? l.o.curso === cursoExato : casaComABusca(l.o.busca, termo)) &&
       (!uf || l.o.uf === uf) &&
-      (!regiao || ufsDaRegiao(regiao).includes(l.o.uf ?? "")),
+      (!regiao || ufsDaRegiao(regiao).includes(l.o.uf ?? "")) &&
+      casaComASituacao(l.sit?.faixa, filtroSituacao),
     );
-  }, [universidades, pesquisaAtiva, cursoExato, termo, uf, regiao]);
+  }, [universidades, pesquisaAtiva, cursoExato, termo, uf, regiao, filtroSituacao]);
 
   const temNotas = salvas.length > 0 || estimativa !== null;
   const hoje = hojeEmBrasilia();
@@ -333,7 +337,7 @@ export default function MeuSisuPage() {
       salvas={salvas} salvando={salvando} salvar={salvar} limpar={limpar}
       termo={termo} setTermo={setTermo} uf={uf} setUf={setUf}
       modalidade={modalidade} setModalidade={setModalidade} modalidades={modalidades}
-      ordem={ordem} setOrdem={setOrdem} temNotas={temNotas} semCursos={semCursos}
+      ordem={ordem} setOrdem={setOrdem} situacao={filtroSituacao} setSituacao={setFiltroSituacao} temNotas={temNotas} semCursos={semCursos}
       buscando={buscando} buscou={buscou} linhas={linhas} noMapa={noMapa} pesquisaAtiva={pesquisaAtiva} totalDeOfertas={ofertas.length}
       regiao={regiao} setRegiao={setRegiao} sugestoesCurso={sugestoesCurso} escolherCurso={escolherCurso} cursoExato={cursoExato} limparCurso={limparCurso}
       aberto={aberto} abrirHistorico={abrirHistorico} historico={historico} anuais={anuais}
